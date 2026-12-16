@@ -4,13 +4,14 @@ import { Cable as CableIcon, Plus, Trash2, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/dialog'
-import { Field, Input } from '@/components/ui/input'
+import { Field, Input, Select } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
 import {
   useCables, useCreatePorts, useDeletePorts, useDevices, useNetworkModels, usePorts, useSavePort, type Device, type DevicePort,
 } from '@/features/api'
 import { PORT_KIND_LABEL, defaultPortsFor, naturalCompare, portLinks, portUsage, portsFromModel, simplePorts, type PortDraft, type PortKind } from '@/lib/ports'
 import { errorMessage, cn } from '@/lib/utils'
+import { parseVlanList } from '@/lib/ipam'
 import { usePoeBudgets } from '@/features/poe/usePoe'
 import { PoeBar } from '@/features/poe/PoeBar'
 
@@ -175,6 +176,29 @@ export function PortsTab({ device }: { device: Device }) {
             <Field label="Keterangan">
               <Input key={`d-${sel.id}-${sel.description}`} defaultValue={sel.description ?? ''} placeholder="Uplink core" onBlur={(e) => e.target.value !== (sel.description ?? '') && update(sel, { description: e.target.value || null })} />
             </Field>
+            <Field label="Mode VLAN">
+              <Select value={sel.vlan_mode ?? ''} onChange={(e) => update(sel, { vlan_mode: e.target.value || null })}>
+                <option value="">—</option>
+                <option value="access">Access (untagged)</option>
+                <option value="trunk">Trunk (tagged)</option>
+              </Select>
+            </Field>
+            <Field label={sel.vlan_mode === 'trunk' ? 'Native VLAN (PVID)' : 'VLAN (PVID)'}>
+              <Input key={`p-${sel.id}-${sel.pvid}`} type="number" min={1} max={4094} defaultValue={sel.pvid ?? ''} onBlur={(e) => {
+                const v = e.target.value ? Number(e.target.value) : null
+                if (v !== sel.pvid && (v == null || (v >= 1 && v <= 4094))) update(sel, { pvid: v })
+              }} />
+            </Field>
+            {sel.vlan_mode === 'trunk' && (
+              <Field label="VLAN tagged (mis. 10,20,30-40 atau all)" className="col-span-2">
+                <Input key={`t-${sel.id}-${sel.tagged_vlans}`} defaultValue={sel.tagged_vlans ?? ''} placeholder="10,20,30-40" onBlur={(e) => {
+                  const t = e.target.value.trim()
+                  if (t === (sel.tagged_vlans ?? '')) return
+                  if (parseVlanList(t) == null) return void toast.error('Format VLAN tidak valid')
+                  update(sel, { tagged_vlans: t || null })
+                }} />
+              </Field>
+            )}
             <label className="col-span-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={sel.poe} onChange={(e) => update(sel, { poe: e.target.checked })} /> Port mengeluarkan PoE
             </label>
@@ -200,7 +224,10 @@ export function PortsTab({ device }: { device: Device }) {
                       {load ? <>{load.watts} W{load.hit.via.length > 0 && <span className="block text-[11px] text-muted-foreground">→ {load.device.name}</span>}</> : ''}
                     </td>
                   )}
-                  <td className="px-2 py-1 text-muted-foreground">{p.description}</td>
+                  <td className="px-2 py-1 text-muted-foreground">
+                    {p.vlan_mode && <span className="mr-1 rounded bg-muted px-1 font-mono text-[11px]">{p.vlan_mode === 'trunk' ? `T:${p.tagged_vlans ?? '-'}${p.pvid ? ` N:${p.pvid}` : ''}` : `V${p.pvid ?? '?'}`}</span>}
+                    {p.description}
+                  </td>
                 </tr>
               )
             })}

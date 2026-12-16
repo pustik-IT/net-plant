@@ -5,12 +5,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useApModels, useFloors, useNetworkModels, useRooms, useSaveDevice, type Device } from '@/features/api'
+import { useApModels, useFloors, useNetworkModels, useVlans, useRooms, useSaveDevice, type Device } from '@/features/api'
 import { deviceSchema, type DeviceFormInput, type DeviceFormValues } from '@/lib/validators'
 import { DEVICE_TYPE_LABEL, MOUNT_LABEL, STATUS_LABEL } from '@/lib/constants'
 import { Constants, type TablesUpdate } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
 import { portSummary } from '@/lib/networkModels'
+import { ipToInt, subnetOf } from '@/lib/ipam'
 
 type Props = {
   device?: Device | null
@@ -50,6 +51,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
   const floors = useFloors()
   const models = useApModels()
   const netModels = useNetworkModels()
+  const vlans = useVlans()
   const form = useForm<DeviceFormInput, unknown, DeviceFormValues>({
     resolver: zodResolver(deviceSchema),
     defaultValues: toFormValues({ ...defaults, ...device } as Device),
@@ -203,6 +205,14 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
         </Field>
         <Field label="IP address" error={e.ip_address?.message}>
           <Input {...register('ip_address')} placeholder="10.10.1.11" className="font-mono" />
+          {(() => {
+            const ip = watch('ip_address')
+            if (!ip || ipToInt(ip) == null || !vlans.data?.length) return null
+            const v = subnetOf(ip, vlans.data)
+            return v
+              ? <p className="mt-1 text-xs text-muted-foreground">VLAN {v.vlan_id} · {v.name} ({v.subnet})</p>
+              : <p className="mt-1 text-xs text-amber-600">Di luar semua subnet VLAN yang terdaftar</p>
+          })()}
         </Field>
         <Field label="Firmware">
           <Input {...register('firmware')} />

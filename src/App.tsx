@@ -18,6 +18,7 @@ const ChannelPlannerPage = lazy(() => import('@/pages/ChannelPlannerPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const CatalogPage = lazy(() => import('@/pages/CatalogPage'))
 const AnalyzerPage = lazy(() => import('@/pages/AnalyzerPage'))
+const IpamPage = lazy(() => import('@/pages/IpamPage'))
 
 function Protected() {
   const { session, loading, profile } = useAuth()
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="channels" element={<ChannelPlannerPage />} />
             <Route path="analyzer" element={<AnalyzerPage />} />
+            <Route path="ipam" element={<IpamPage />} />
             <Route path="models" element={<CatalogPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

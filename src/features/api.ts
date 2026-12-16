@@ -504,3 +504,38 @@ export function useWalls(floorId: string) {
     queryFn: async () => unwrap(await supabase.from('walls').select('*').eq('floor_id', floorId).order('created_at')),
   })
 }
+
+// ---------------- VLAN & subnet ----------------
+export type Vlan = Tables<'vlans'>
+
+export function useVlans() {
+  return useQuery({
+    queryKey: ['vlans'],
+    queryFn: async () => unwrap(await supabase.from('vlans').select('*').order('vlan_id')),
+  })
+}
+
+export function useSaveVlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'vlans'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('vlans').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('vlans').insert(values).select().single()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['vlans'] })
+      qc.invalidateQueries({ queryKey: ['ssids'] })
+    },
+  })
+}
+
+export function useDeleteVlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('vlans').delete().eq('id', id).select()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['vlans'] })
+      qc.invalidateQueries({ queryKey: ['ssids'] })
+    },
+  })
+}

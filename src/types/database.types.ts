@@ -8,6 +8,49 @@ export type Database = {
   }
   public: {
     Tables: {
+      vlans: {
+        Row: {
+          id: string
+          organization_id: string
+          vlan_id: number
+          name: string
+          subnet: string | null
+          gateway: string | null
+          dhcp_start: string | null
+          dhcp_end: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          vlan_id: number
+          name: string
+          subnet?: string | null
+          gateway?: string | null
+          dhcp_start?: string | null
+          dhcp_end?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          vlan_id?: number
+          name?: string
+          subnet?: string | null
+          gateway?: string | null
+          dhcp_start?: string | null
+          dhcp_end?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       walls: {
         Row: {
           id: string
@@ -133,6 +176,9 @@ export type Database = {
       }
       ssids: {
         Row: {
+          vlan_id: string | null
+          bands: Database['public']['Enums']['wifi_band'][]
+          hidden: boolean
           id: string
           organization_id: string
           name: string
@@ -143,6 +189,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          vlan_id?: string | null
+          bands?: Database['public']['Enums']['wifi_band'][]
+          hidden?: boolean
           id?: string
           organization_id?: string
           name: string
@@ -152,6 +201,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          vlan_id?: string | null
+          bands?: Database['public']['Enums']['wifi_band'][]
+          hidden?: boolean
           id?: string
           organization_id?: string
           name?: string
@@ -164,6 +216,9 @@ export type Database = {
       }
       device_ports: {
         Row: {
+          vlan_mode: string | null
+          pvid: number | null
+          tagged_vlans: string | null
           id: string
           organization_id: string
           device_id: string
@@ -178,6 +233,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          vlan_mode?: string | null
+          pvid?: number | null
+          tagged_vlans?: string | null
           id?: string
           organization_id?: string
           device_id: string
@@ -191,6 +249,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          vlan_mode?: string | null
+          pvid?: number | null
+          tagged_vlans?: string | null
           id?: string
           organization_id?: string
           device_id?: string
