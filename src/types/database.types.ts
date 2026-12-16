@@ -8,6 +8,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      price_items: {
+        Row: {
+          id: string
+          organization_id: string
+          item_key: string
+          label: string
+          unit: string
+          unit_price: number
+          quantity: number | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          item_key: string
+          label: string
+          unit?: string
+          unit_price?: number
+          quantity?: number | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          item_key?: string
+          label?: string
+          unit?: string
+          unit_price?: number
+          quantity?: number | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       device_status_events: {
         Row: {
           id: number

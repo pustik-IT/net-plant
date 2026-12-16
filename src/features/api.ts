@@ -641,3 +641,32 @@ export function useSetMonitoring() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['device_monitor'] }),
   })
 }
+
+// ---------------- Daftar harga (estimasi biaya) ----------------
+export type PriceItemRow = Tables<'price_items'>
+
+export function usePriceItems() {
+  return useQuery({
+    queryKey: ['price_items'],
+    queryFn: async () => unwrap(await supabase.from('price_items').select('*').order('label')),
+  })
+}
+
+export function useSavePriceItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'price_items'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('price_items').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('price_items').insert(values).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['price_items'] }),
+  })
+}
+
+export function useDeletePriceItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('price_items').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['price_items'] }),
+  })
+}

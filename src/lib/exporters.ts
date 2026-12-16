@@ -256,3 +256,95 @@ export function downloadImportTemplate() {
 }
 
 export const LABELS_FOR_IMPORT = { DEVICE_TYPE_LABEL, STATUS_LABEL, MOUNT_LABEL }
+
+// ---------------- Estimasi biaya (BOM) ----------------
+export interface BomExportMeta {
+  scope: string
+  slackPct: number
+  taxPct: number
+}
+
+export async function exportBomXlsx(bom: import('./bom').BomResult, meta: BomExportMeta) {
+  const { CATEGORY_LABEL } = await import('./bom')
+  const money = '#,##0'
+  const head = ['No', 'Kategori', 'Item', 'Keterangan', 'Jumlah', 'Satuan', 'Harga satuan (Rp)', 'Subtotal (Rp)']
+  const data: Row[] = [
+    [{ value: `Estimasi Biaya — ${meta.scope}`, fontWeight: 'bold', fontSize: 14 }],
+    [`Dibuat ${today()} · cadangan kabel/konektor ${meta.slackPct}%`],
+    [],
+    head.map((h) => ({ value: h, fontWeight: 'bold' as const, backgroundColor: '#E2E8F0' })),
+  ]
+  const first = data.length + 1
+  bom.lines.forEach((l, i) => {
+    const r = data.length + 1
+    data.push([
+      i + 1,
+      CATEGORY_LABEL[l.category],
+      l.label,
+      l.detail ?? '',
+      l.qty,
+      l.unit,
+      l.unitPrice != null ? { value: l.unitPrice, format: money } : { value: 'belum ada harga', textColor: '#B91C1C' },
+      { type: 'Formula', value: `IF(ISNUMBER(G${r}),E${r}*G${r},0)`, format: money },
+    ])
+  })
+  const last = data.length
+  const sub = last + 2
+  data.push([])
+  data.push([null, null, null, null, null, null, { value: 'Subtotal', fontWeight: 'bold' }, { type: 'Formula', value: `SUM(H${first}:H${last})`, format: money, fontWeight: 'bold' }])
+  data.push([null, null, null, null, null, null, `PPN ${meta.taxPct}%`, { type: 'Formula', value: `ROUND(H${sub}*${meta.taxPct}/100,0)`, format: money }])
+  data.push([null, null, null, null, null, null, { value: 'Total', fontWeight: 'bold' }, { type: 'Formula', value: `H${sub}+H${sub + 1}`, format: money, fontWeight: 'bold' }])
+  if (bom.missingPrice) data.push([], [{ value: `${bom.missingPrice} item belum punya harga — subtotalnya dihitung 0.`, textColor: '#B91C1C' }])
+  if (bom.missingLength) data.push([{ value: `${bom.missingLength} jalur kabel belum punya panjang dan tidak ikut terhitung.`, textColor: '#B91C1C' }])
+
+  const blob = await writeXlsxFile(data, {
+    columns: [{ width: 5 }, { width: 18 }, { width: 34 }, { width: 40 }, { width: 9 }, { width: 8 }, { width: 18 }, { width: 18 }],
+    sheet: 'BOM',
+  }).toBlob()
+  downloadBlob(blob, `estimasi-biaya-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
+
+export async function exportBomPdf(bom: import('./bom').BomResult, meta: BomExportMeta & { orgName?: string }) {
+  const { CATEGORY_LABEL, formatNum } = await import('./bom')
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  doc.setFontSize(15)
+  doc.text('Estimasi Biaya / Bill of Materials', 14, 16)
+  doc.setFontSize(9)
+  doc.setTextColor(90)
+  doc.text(`${meta.orgName ? meta.orgName + ' - ' : ''}${meta.scope}  -  ${today()}  -  cadangan kabel/konektor ${meta.slackPct}%`, 14, 22)
+  doc.setTextColor(0)
+  const rp = (n: number) => `Rp ${formatNum(n)}`
+  autoTable(doc, {
+    startY: 27,
+    head: [['No', 'Item', 'Jumlah', 'Harga satuan', 'Subtotal']],
+    body: bom.lines.map((l, i) => [
+      String(i + 1),
+      `${l.label}\n${CATEGORY_LABEL[l.category]}${l.detail && l.detail !== l.label ? ' - ' + l.detail : ''}`,
+      `${formatNum(l.qty)} ${l.unit}`,
+      l.unitPrice != null ? rp(l.unitPrice) : 'belum ada',
+      rp(l.subtotal),
+    ]),
+    foot: [
+      ['', '', '', 'Subtotal', rp(bom.subtotal)],
+      ['', '', '', `PPN ${meta.taxPct}%`, rp(bom.tax)],
+      ['', '', '', 'Total', rp(bom.total)],
+    ],
+    styles: { fontSize: 8, cellPadding: 1.8, valign: 'middle' },
+    headStyles: { fillColor: [15, 118, 110] },
+    footStyles: { fillColor: [241, 245, 249], textColor: 20, fontStyle: 'bold' },
+    columnStyles: { 0: { cellWidth: 9 }, 2: { cellWidth: 24, halign: 'right' }, 3: { cellWidth: 30, halign: 'right' }, 4: { cellWidth: 32, halign: 'right' } },
+    didParseCell: (h) => {
+      if (h.section !== 'body' && h.column.index >= 2) h.cell.styles.halign = 'right'
+      if (h.section === 'body' && h.column.index === 3 && h.cell.raw === 'belum ada') h.cell.styles.textColor = [185, 28, 28]
+    },
+  })
+  const notes: string[] = []
+  if (bom.missingPrice) notes.push(`${bom.missingPrice} item belum punya harga (subtotal dihitung 0).`)
+  if (bom.missingLength) notes.push(`${bom.missingLength} jalur kabel belum punya panjang dan tidak ikut terhitung.`)
+  notes.push('Harga mengikuti daftar harga organisasi di NetPlant; bukan penawaran resmi vendor.')
+  const y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6
+  doc.setFontSize(8)
+  doc.setTextColor(90)
+  notes.forEach((n, i) => doc.text(`* ${n}`, 14, y + i * 4.2))
+  doc.save(`estimasi-biaya-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
