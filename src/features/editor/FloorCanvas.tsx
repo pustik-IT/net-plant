@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva'
+import { Circle, Group, Image as KImage, Layer, Line, Rect, RegularPolygon, Shape, Stage, Text } from 'react-konva'
 import type Konva from 'konva'
 import useImage from 'use-image'
 import { useEditor } from '@/stores/editor'
@@ -13,6 +13,7 @@ import type { ApModel } from '@/features/api'
 import { SIGNAL_LEVELS, rssiAt, type CoverageResult, type Environment } from '@/lib/coverage'
 import { coverageFor } from '@/features/coverage/useCoverage'
 import { MATERIALS, isMaterial, wallLoss, wallSegments } from '@/lib/walls'
+import type { SurveyResult } from '@/lib/survey'
 
 export type FloorCanvasHandle = {
   fit: () => void
@@ -40,6 +41,8 @@ type Props = {
   coverageBand: Band
   environment: Environment
   modelMap: Map<string, ApModel>
+  survey?: SurveyResult[]
+  onSurveyPoint?: (p: Point) => void
 }
 
 const ICON_R = 13
@@ -264,6 +267,9 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
       case 'wall':
         if (!canWrite) return
         setDraft([...draft, p])
+        break
+      case 'survey':
+        if (canWrite) props.onSurveyPoint?.(p)
         break
       case 'room': {
         if (!canWrite) return
@@ -607,6 +613,35 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
                         }}
                       />
                     ))}
+                </Group>
+              )
+            })}
+          </Layer>
+        )}
+
+        {/* Titik survey: warna = sinyal terukur, angka bawah = selisih terhadap prediksi */}
+        {layers.survey && props.survey && props.survey.length > 0 && (
+          <Layer>
+            {props.survey.map((r) => {
+              const level = SIGNAL_LEVELS.find((l) => r.measured >= l.rssi)
+              const selected = selection?.kind === 'survey' && selection.id === r.id
+              const err = r.error == null ? '' : `${r.error > 0 ? '+' : ''}${r.error}`
+              return (
+                <Group
+                  key={r.id}
+                  x={r.x}
+                  y={r.y}
+                  onClick={(e) => {
+                    if (tool !== 'select') return
+                    e.cancelBubble = true
+                    select({ kind: 'survey', id: r.id })
+                  }}
+                >
+                  <RegularPolygon sides={4} radius={14 * inv} fill={level?.color ?? '#94a3b8'} stroke={selected ? '#0f766e' : '#ffffff'} strokeWidth={(selected ? 3 : 2) * inv} />
+                  <Text text={String(r.measured)} fontSize={10 * inv} fontStyle="bold" fill="#0f172a" x={-14 * inv} y={-5 * inv} width={28 * inv} align="center" listening={false} />
+                  {err && (
+                    <Text text={`Δ${err}`} fontSize={10 * inv} fill={Math.abs(r.error!) > 8 ? '#b91c1c' : '#334155'} x={-20 * inv} y={16 * inv} width={40 * inv} align="center" listening={false} />
+                  )}
                 </Group>
               )
             })}

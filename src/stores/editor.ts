@@ -3,10 +3,10 @@ import type { Enums } from '@/types/database.types'
 import type { Point } from '@/lib/geometry'
 import type { Material } from '@/lib/walls'
 
-export type Tool = 'select' | 'device' | 'cable' | 'room' | 'wall' | 'measure' | 'calibrate'
-export type Selection = { kind: 'device' | 'cable' | 'room' | 'wall'; id: string } | null
+export type Tool = 'select' | 'device' | 'cable' | 'room' | 'wall' | 'survey' | 'measure' | 'calibrate'
+export type Selection = { kind: 'device' | 'cable' | 'room' | 'wall' | 'survey'; id: string } | null
 export type ColorMode = 'status' | '2.4GHz' | '5GHz' | '6GHz'
-export type LayerKey = 'rooms' | 'walls' | 'devices' | 'cables' | 'labels' | 'coverage'
+export type LayerKey = 'rooms' | 'walls' | 'devices' | 'cables' | 'labels' | 'coverage' | 'survey'
 
 export type HistoryEntry = {
   label: string
@@ -51,7 +51,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   wallMaterial: 'brick',
   setWallMaterial: (wallMaterial) => set({ wallMaterial }),
   selection: null,
-  layers: { rooms: true, walls: true, devices: true, cables: true, labels: true, coverage: false },
+  layers: { rooms: true, walls: true, devices: true, cables: true, labels: true, coverage: false, survey: true },
   snap: true,
   gridM: 0.5,
   colorMode: 'status',

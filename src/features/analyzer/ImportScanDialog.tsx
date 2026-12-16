@@ -37,7 +37,13 @@ function nowLocal() {
   return d.toISOString().slice(0, 16)
 }
 
-export function ImportScanDialog({ onClose, onCreated, defaultFloorId }: { onClose: () => void; onCreated: (id: string) => void; defaultFloorId?: string }) {
+export function ImportScanDialog({ onClose, onCreated, defaultFloorId, position }: {
+  onClose: () => void
+  onCreated: (id: string) => void
+  defaultFloorId?: string
+  /** posisi titik di denah (px) — dipakai saat menambah titik survey dari editor denah */
+  position?: { x: number; y: number }
+}) {
   const floors = useFloors()
   const create = useCreateScan()
   const [guide, setGuide] = useState<Guide>('android')
@@ -67,6 +73,8 @@ export function ImportScanDialog({ onClose, onCreated, defaultFloorId }: { onClo
       const scan = await create.mutateAsync({
         scan: {
           floor_id: floorId || null,
+          pos_x: position ? Math.round(position.x * 100) / 100 : null,
+          pos_y: position ? Math.round(position.y * 100) / 100 : null,
           location: location.trim() || null,
           source: parsed.format,
           scanned_at: new Date(scannedAt).toISOString(),
@@ -165,7 +173,7 @@ export function ImportScanDialog({ onClose, onCreated, defaultFloorId }: { onClo
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Lantai (opsional)">
-            <Select value={floorId} onChange={(e) => setFloorId(e.target.value)}>
+            <Select value={floorId} onChange={(e) => setFloorId(e.target.value)} disabled={!!position}>
               <option value="">— tidak terkait lantai —</option>
               {floors.data?.map((f) => <option key={f.id} value={f.id}>{f.buildings?.name} · {f.name}</option>)}
             </Select>

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   ArrowLeft, Cable as CableIcon, Check, Download, FileText, Hand, Loader2, Magnet, Maximize, MousePointer2, Redo2,
-  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft, BrickWall,
+  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft, BrickWall, Crosshair,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -26,12 +26,17 @@ import { ENVIRONMENTS, SIGNAL_LEVELS, type Environment } from '@/lib/coverage'
 import { useModelMap } from '@/features/coverage/useCoverage'
 import { useCoverageSettings } from '@/stores/coverage'
 import { MATERIALS, type Material } from '@/lib/walls'
+import { useSurvey } from '@/features/survey/useSurvey'
+import { SurveyPointDialog } from '@/features/survey/SurveyPointDialog'
+import { SurveyPanel } from '@/features/survey/SurveyPanel'
+import { advice } from '@/lib/survey'
 
 const TOOLS: { tool: Tool; label: string; icon: typeof Hand; key: string; write?: boolean }[] = [
   { tool: 'select', label: 'Pilih / geser', icon: MousePointer2, key: 'V' },
   { tool: 'cable', label: 'Gambar kabel', icon: CableIcon, key: 'C', write: true },
   { tool: 'room', label: 'Gambar ruangan', icon: Square, key: 'R', write: true },
   { tool: 'wall', label: 'Gambar dinding', icon: BrickWall, key: 'W', write: true },
+  { tool: 'survey', label: 'Titik survey', icon: Crosshair, key: 'S', write: true },
   { tool: 'measure', label: 'Ukur jarak', icon: Ruler, key: 'M' },
   { tool: 'calibrate', label: 'Kalibrasi skala', icon: Scaling, key: 'K', write: true },
 ]
@@ -42,11 +47,12 @@ const TOOL_HINT: Record<Tool, string> = {
   cable: 'Klik perangkat asal → klik titik belok → klik perangkat tujuan. Klik ganda untuk selesai tanpa tujuan. Esc untuk batal.',
   room: 'Klik sudut-sudut ruangan. Klik titik pertama atau klik ganda untuk menutup. Esc untuk batal.',
   wall: 'Pilih material, klik titik-titik sepanjang dinding, klik ganda untuk selesai. Dinding dipakai menghitung redaman sinyal. Esc untuk batal.',
+  survey: 'Klik titik tempat Anda mengukur sinyal di lapangan, lalu isi dBm terukur atau impor hasil scan. Hasilnya dibandingkan dengan prediksi heatmap.',
   measure: 'Klik dua titik untuk mengukur jarak.',
   calibrate: 'Klik dua titik yang jarak sebenarnya Anda ketahui (mis. panjang dinding).',
 }
 
-const LAYER_LABEL: Record<LayerKey, string> = { rooms: 'Ruangan', walls: 'Dinding', devices: 'Perangkat', cables: 'Kabel', labels: 'Label', coverage: 'Coverage AP' }
+const LAYER_LABEL: Record<LayerKey, string> = { rooms: 'Ruangan', walls: 'Dinding', survey: 'Titik survey', devices: 'Perangkat', cables: 'Kabel', labels: 'Label', coverage: 'Coverage AP' }
 
 export default function FloorEditorPage() {
   const { floorId = '' } = useParams()
@@ -64,6 +70,7 @@ export default function FloorEditorPage() {
   const [cableDraft, setCableDraft] = useState<{ path: Point[]; from: string | null; to: string | null } | null>(null)
   const [roomDraft, setRoomDraft] = useState<Point[] | null>(null)
   const [calibratePx, setCalibratePx] = useState<number | null>(null)
+  const [surveyPos, setSurveyPos] = useState<Point | null>(null)
   const [showPalette, setShowPalette] = useState(true)
   const saving = useSavingState()
   const modelMap = useModelMap()
@@ -112,6 +119,9 @@ export default function FloorEditorPage() {
     }
     prevWalls.current = walls.length
   }, [walls.length, wallsQ.isSuccess, floorQ.data?.environment, floorId, canWrite, saveFloor])
+
+  const surveyBand: Band = colorMode === 'status' ? covBand : (colorMode as Band)
+  const survey = useSurvey(floorQ.data, devices, walls, modelMap, surveyBand, (floorQ.data?.environment ?? 'office') as Environment)
   const actions = useFloorActions(
     floor ?? ({ id: floorId, name: '', scale_px_per_m: 20 } as never),
     devices,
@@ -182,6 +192,7 @@ export default function FloorEditorPage() {
   const selCable = selection?.kind === 'cable' ? cables.find((c) => c.id === selection.id) : undefined
   const selRoom = selection?.kind === 'room' ? rooms.find((r) => r.id === selection.id) : undefined
   const selWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined
+  const selSurvey = selection?.kind === 'survey' ? survey?.results.find((r) => r.id === selection.id) : undefined
   const totalCable = cables.reduce((s, c) => s + Number(c.length_m ?? 0), 0)
 
   function exportPng() {
@@ -372,6 +383,32 @@ export default function FloorEditorPage() {
               </div>
             </section>
             <section className="mb-5">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Validasi survey · {coverageBand}</h4>
+              {!survey?.results.length ? (
+                <p className="text-xs text-muted-foreground">
+                  Belum ada titik survey{survey?.withoutOwn.length ? ` (${survey.withoutOwn.length} scan tanpa jaringan kita — daftarkan SSID di IP & VLAN)` : ''}.
+                  {canWrite && <> Pilih alat <b>Titik survey</b> (S) lalu klik lokasi pengukuran.</>}
+                </p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {survey.summary ? (
+                    <dl className="grid grid-cols-2 gap-y-1">
+                      <dt className="text-muted-foreground">Titik</dt><dd className="text-right">{survey.summary.n}</dd>
+                      <dt className="text-muted-foreground">Rata-rata selisih</dt><dd className="text-right tabular-nums">{survey.summary.meanError > 0 ? '+' : ''}{survey.summary.meanError} dB</dd>
+                      <dt className="text-muted-foreground">Selisih absolut (MAE)</dt><dd className={cn('text-right tabular-nums', survey.summary.mae > 8 && 'font-semibold text-destructive')}>{survey.summary.mae} dB</dd>
+                    </dl>
+                  ) : <p className="text-muted-foreground">Tidak ada AP di band ini untuk dibandingkan.</p>}
+                  {survey.summary && <p className="text-muted-foreground">{advice(survey.summary)}</p>}
+                  {survey.ranking.length > 0 && survey.ranking[0].env !== environment && survey.ranking[0].mae + 1 < (survey.ranking.find((r) => r.env === environment)?.mae ?? Infinity) && (
+                    <div className="rounded-md border bg-accent/40 p-2">
+                      Paling cocok: <b>{ENVIRONMENTS[survey.ranking[0].env].label}</b> (MAE {survey.ranking[0].mae} dB)
+                      {canWrite && <button className="ml-1 text-primary hover:underline" onClick={() => setEnvironment(survey.ranking[0].env)}>Terapkan</button>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+            <section className="mb-5">
               <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ringkasan</h4>
               <dl className="grid grid-cols-2 gap-y-1 text-xs">
                 <dt className="text-muted-foreground">Perangkat</dt><dd className="text-right">{devices.length}</dd>
@@ -426,6 +463,8 @@ export default function FloorEditorPage() {
             cables={cables}
             rooms={rooms}
             walls={walls}
+            survey={survey?.results}
+            onSurveyPoint={setSurveyPos}
             canWrite={canWrite}
             actions={actions}
             highlightId={highlightId}
@@ -441,11 +480,12 @@ export default function FloorEditorPage() {
         </div>
 
         {/* Panel kanan */}
-        {(selDevice || selCable || selRoom || selWall) && (
+        {(selDevice || selCable || selRoom || selWall || selSurvey) && (
           <aside className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-card shadow-xl md:static md:w-96 md:shadow-none">
             {selDevice && <DevicePanel device={selDevice} actions={actions} conflictedRadioIds={conflictRadioIds} environment={environment} onClose={() => select(null)} />}
             {selCable && <CablePanel cable={selCable} devices={devices} actions={actions} onClose={() => select(null)} />}
             {selRoom && <RoomPanel room={selRoom} actions={actions} onClose={() => select(null)} />}
+            {selSurvey && <SurveyPanel point={selSurvey} onClose={() => select(null)} />}
             {selWall && <WallPanel wall={selWall} scale={Number(floor.scale_px_per_m)} actions={actions} onClose={() => select(null)} />}
           </aside>
         )}
@@ -470,6 +510,7 @@ export default function FloorEditorPage() {
           setTool('select')
         }}
       />
+      {surveyPos && <SurveyPointDialog floorId={floor.id} position={surveyPos} band={coverageBand} onClose={() => setSurveyPos(null)} />}
       <CalibrateDialog
         pxDistance={calibratePx}
         currentScale={Number(floor.scale_px_per_m)}
