@@ -1,0 +1,48 @@
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { AppLayout } from '@/components/layout/AppLayout'
+import { PageLoader } from '@/components/ui/misc'
+import { isSupabaseConfigured } from '@/lib/supabase'
+import LoginPage from '@/pages/LoginPage'
+import SetupPage from '@/pages/SetupPage'
+import NoOrgPage from '@/pages/NoOrgPage'
+
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'))
+const BuildingsPage = lazy(() => import('@/pages/BuildingsPage'))
+const BuildingDetailPage = lazy(() => import('@/pages/BuildingDetailPage'))
+const FloorEditorPage = lazy(() => import('@/pages/FloorEditorPage'))
+const InventoryPage = lazy(() => import('@/pages/InventoryPage'))
+const ChannelPlannerPage = lazy(() => import('@/pages/ChannelPlannerPage'))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
+
+function Protected() {
+  const { session, loading, profile } = useAuth()
+  if (loading) return <PageLoader />
+  if (!session) return <Navigate to="/login" replace />
+  if (profile && !profile.organization_id) return <NoOrgPage />
+  return <AppLayout />
+}
+
+export default function App() {
+  if (!isSupabaseConfigured) return <SetupPage />
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<Protected />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="buildings" element={<BuildingsPage />} />
+            <Route path="buildings/:buildingId" element={<BuildingDetailPage />} />
+            <Route path="floors/:floorId" element={<FloorEditorPage />} />
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route path="channels" element={<ChannelPlannerPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  )
+}

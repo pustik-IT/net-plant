@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-fg);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+}
+
+:root {
+  --bg: #f8fafc;
+  --fg: #0f172a;
+  --card: #ffffff;
+  --muted: #f1f5f9;
+  --muted-fg: #64748b;
+  --border: #e2e8f0;
+  --primary: #0f766e;
+  --primary-fg: #ffffff;
+  --accent: #ccfbf1;
+  --destructive: #dc2626;
+}
+
+.dark {
+  --bg: #0b1120;
+  --fg: #e2e8f0;
+  --card: #111827;
+  --muted: #1e293b;
+  --muted-fg: #94a3b8;
+  --border: #1f2937;
+  --primary: #14b8a6;
+  --primary-fg: #042f2e;
+  --accent: #134e4a;
+  --destructive: #ef4444;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-background text-foreground antialiased;
+}
+* {
+  @apply border-border;
+}
