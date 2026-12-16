@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { BookOpen, Building2, Network, Radar, LayoutDashboard, LogOut, Menu, Moon, Radio, Server, Settings, Sun, Wifi, X } from 'lucide-react'
+import { BookOpen, Building2, GitFork, Network, Radar, LayoutDashboard, LogOut, Menu, Moon, Radio, Server, Settings, Sun, Wifi, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useTheme } from '@/stores/theme'
 import { ROLE_LABEL } from '@/lib/constants'
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/buildings', label: 'Gedung & Denah', icon: Building2 },
   { to: '/inventory', label: 'Inventaris', icon: Server },
+  { to: '/topology', label: 'Topologi', icon: GitFork },
   { to: '/channels', label: 'Channel Planner', icon: Radio },
   { to: '/analyzer', label: 'WiFi Analyzer', icon: Radar },
   { to: '/ipam', label: 'IP & VLAN', icon: Network },
