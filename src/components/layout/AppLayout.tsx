@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { Suspense, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { PageLoader } from '@/components/ui/misc'
 import { BookOpen, Calculator, Building2, GitFork, Network, Radar, LayoutDashboard, LogOut, Menu, Moon, Radio, Server, Settings, Sun, Wifi, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useTheme } from '@/stores/theme'
@@ -23,6 +25,7 @@ export function AppLayout() {
   const { profile, organization, signOut } = useAuth()
   const { theme, toggle } = useTheme()
   const [open, setOpen] = useState(false)
+  const location = useLocation()
 
   return (
     <div className="flex h-full">
@@ -88,7 +91,11 @@ export function AppLayout() {
           <span className="font-semibold">NetPlant</span>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <Outlet />
+          <ErrorBoundary inline key={location.pathname}>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>
