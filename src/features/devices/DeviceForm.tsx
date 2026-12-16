@@ -131,10 +131,19 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
               })}
             >
               <option value="">— Tidak dari katalog (pakai nilai default) —</option>
-              {models.data?.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.brand} {m.model}{m.wifi_standard ? ` · ${m.wifi_standard}` : ''}
-                </option>
+              {Object.entries(
+                (models.data ?? []).reduce<Record<string, typeof models.data & object>>((acc, m) => {
+                  ;(acc[m.brand] ??= []).push(m)
+                  return acc
+                }, {}),
+              ).map(([b, list]) => (
+                <optgroup key={b} label={b}>
+                  {list.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.model}{m.wifi_standard ? ` · ${m.wifi_standard}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
           </Field>

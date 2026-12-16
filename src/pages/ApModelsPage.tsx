@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Copy, ExternalLink, Pencil, Plus, Trash2, Wifi } from 'lucide-react'
+import { Copy, ExternalLink, Pencil, Plus, Search, Trash2, Wifi } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { EmptyState, PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
-import { Field, Input, Textarea } from '@/components/ui/input'
+import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useApModels, useDeleteApModel, useDevices, useSaveApModel, type ApModel } from '@/features/api'
 import { errorMessage } from '@/lib/utils'
@@ -91,6 +91,20 @@ export default function ApModelsPage() {
   const [editing, setEditing] = useState<{ model?: ApModel | null; copyFrom?: ApModel } | null>(null)
   const [deleting, setDeleting] = useState<ApModel | null>(null)
   const used = (id: string) => devices.data?.filter((d) => d.ap_model_id === id).length ?? 0
+  const [q, setQ] = useState('')
+  const [brand, setBrand] = useState('')
+  const [std, setStd] = useState('')
+  const brands = useMemo(() => [...new Set((models.data ?? []).map((m) => m.brand))].sort(), [models.data])
+  const stds = useMemo(() => [...new Set((models.data ?? []).map((m) => m.wifi_standard).filter(Boolean) as string[])].sort(), [models.data])
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    return (models.data ?? []).filter(
+      (m) =>
+        (!brand || m.brand === brand) &&
+        (!std || m.wifi_standard === std) &&
+        (!term || `${m.brand} ${m.model} ${m.notes ?? ''}`.toLowerCase().includes(term)),
+    )
+  }, [models.data, q, brand, std])
 
   return (
     <PageContainer>
@@ -104,6 +118,22 @@ export default function ApModelsPage() {
       ) : !models.data?.length ? (
         <EmptyState icon={<Wifi className="size-8" />} title="Katalog kosong" />
       ) : (
+        <>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari model / catatan…" className="pl-8" aria-label="Cari model" />
+          </div>
+          <Select value={brand} onChange={(e) => setBrand(e.target.value)} className="w-auto" aria-label="Filter merek">
+            <option value="">Semua merek</option>
+            {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+          </Select>
+          <Select value={std} onChange={(e) => setStd(e.target.value)} className="w-auto" aria-label="Filter standar">
+            <option value="">Semua standar</option>
+            {stds.map((b) => <option key={b} value={b}>{b}</option>)}
+          </Select>
+          <span className="text-xs text-muted-foreground">{rows.length} dari {models.data.length} model</span>
+        </div>
         <div className={tableCls.wrap}>
           <table className={tableCls.table}>
             <thead>
@@ -119,7 +149,7 @@ export default function ApModelsPage() {
               </tr>
             </thead>
             <tbody>
-              {models.data.map((m) => {
+              {rows.map((m) => {
                 const builtin = m.organization_id == null
                 return (
                   <tr key={m.id} className="hover:bg-muted/40">
@@ -133,6 +163,7 @@ export default function ApModelsPage() {
                           </a>
                         )}
                       </div>
+                      {m.notes && <div className="mt-0.5 max-w-xs text-xs text-muted-foreground">{m.notes}</div>}
                     </td>
                     <td className={tableCls.td}>{m.wifi_standard ?? '—'}</td>
                     <td className={tableCls.td}>{band(m.max_tx_24, m.gain_24)}</td>
@@ -162,10 +193,12 @@ export default function ApModelsPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
         Model bawaan diisi dari datasheet resmi vendor dan tidak bisa diubah. Klik "Salin" untuk membuat versi organisasi Anda
-        (mis. untuk varian regional atau antena eksternal).
+        (mis. untuk varian regional atau antena eksternal). Kolom "—" berarti vendor tidak mempublikasikan nilainya;
+        coverage lalu memakai daya TX radio atau nilai default.
       </p>
       {editing && <ModelDialog model={editing.model} copyFrom={editing.copyFrom} onClose={() => setEditing(null)} />}
       <ConfirmDialog
