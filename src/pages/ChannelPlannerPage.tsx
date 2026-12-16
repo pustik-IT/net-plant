@@ -14,6 +14,7 @@ import { STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { exportChannelPdf } from '@/lib/exporters'
 import { useEditor } from '@/stores/editor'
 import { cn } from '@/lib/utils'
+import { AutoPlanCard } from '@/features/channels/AutoPlanCard'
 
 const BANDS: Band[] = ['2.4GHz', '5GHz', '6GHz']
 
@@ -118,7 +119,7 @@ export default function ChannelPlannerPage() {
         <Field label="Ambang jarak bentrok (m)">
           <Input type="number" min={1} max={100} value={conflictThresholdM} onChange={(e) => setConflictThreshold(Math.max(1, Number(e.target.value) || 15))} />
         </Field>
-        <Field label="Band untuk grafik">
+        <Field label="Band">
           <Select value={band} onChange={(e) => setBand(e.target.value as Band)}>
             {BANDS.map((b) => <option key={b}>{b}</option>)}
           </Select>
@@ -129,13 +130,20 @@ export default function ChannelPlannerPage() {
         <EmptyState icon={<RadioIcon className="size-8" />} title="Belum ada access point" description="Tambahkan AP di inventaris atau editor denah." />
       ) : (
         <>
+          {floor && floorsQ.data?.find((f) => f.id === floor) ? (
+            <AutoPlanCard floor={floorsQ.data.find((f) => f.id === floor)!} band={band} />
+          ) : (
+            <p className="mb-4 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              Pilih <b>lantai</b> untuk analisis bentrok berbasis kuat sinyal (memperhitungkan dinding & hasil scan) dan rencana channel otomatis.
+            </p>
+          )}
           <div className="mb-6 grid gap-4 md:grid-cols-3">
             <Card className={cn('p-5', conflicts.length ? 'border-red-300 dark:border-red-900' : '')}>
               <div className="flex items-center gap-3">
                 {conflicts.length ? <AlertTriangle className="size-8 text-destructive" /> : <CheckCircle2 className="size-8 text-emerald-600" />}
                 <div>
                   <p className="text-2xl font-semibold tabular-nums">{conflicts.length}</p>
-                  <p className="text-sm text-muted-foreground">bentrok channel (&lt; {conflictThresholdM} m)</p>
+                  <p className="text-sm text-muted-foreground">bentrok channel berdasar jarak (&lt; {conflictThresholdM} m)</p>
                 </div>
               </div>
             </Card>

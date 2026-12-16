@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, CheckCircle2, CircleAlert, Radar, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
+import { ArrowRight, Radar, Trash2, Upload, Wifi } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { EmptyState, PageHeader, PageLoader, Tabs, tableCls } from '@/components/ui/misc'
 import { Button } from '@/components/ui/button'
-import { Badge, type BadgeTone } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
+import { LEVEL_ICON, LEVEL_RANK, LevelBadge, describeLoad as describe } from '@/features/analyzer/LevelBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Select } from '@/components/ui/input'
@@ -15,31 +16,13 @@ import { ImportScanDialog } from '@/features/analyzer/ImportScanDialog'
 import { SsidDialog } from '@/features/analyzer/SsidDialog'
 import { WIDTHS, type Band } from '@/lib/channel-utils'
 import {
-  LEVEL_LABEL, REGION_LABEL, matchOwn, rankCandidates, rateChannels, recommendForAps, type ChannelLoad, type Level, type OwnAp, type Region,
+  LEVEL_LABEL, REGION_LABEL, matchOwn, rankCandidates, rateChannels, recommendForAps, type OwnAp, type Region,
 } from '@/lib/wifiAnalysis'
 import { FORMAT_LABEL, type ScanFormat, type ScanNet } from '@/lib/wifiScan'
 import { cn, errorMessage } from '@/lib/utils'
 
 const BANDS: Band[] = ['2.4GHz', '5GHz', '6GHz']
 const DEFAULT_WIDTH: Record<Band, number> = { '2.4GHz': 20, '5GHz': 40, '6GHz': 80 }
-const LEVEL_TONE: Record<Level, BadgeTone> = { aman: 'green', sedang: 'yellow', padat: 'red' }
-const LEVEL_ICON: Record<Level, typeof CheckCircle2> = { aman: CheckCircle2, sedang: CircleAlert, padat: XCircle }
-const LEVEL_RANK: Record<Level, number> = { aman: 0, sedang: 1, padat: 2 }
-
-function LevelBadge({ load, showChannel }: { load: ChannelLoad; showChannel?: boolean }) {
-  const Icon = LEVEL_ICON[load.level]
-  return (
-    <Badge tone={LEVEL_TONE[load.level]}>
-      <Icon className="size-3" />
-      {showChannel && <>Ch {load.channel} · </>}
-      {LEVEL_LABEL[load.level]}
-    </Badge>
-  )
-}
-
-const describe = (l: ChannelLoad) =>
-  l.count === 0 ? 'tidak ada jaringan lain' : `${l.count} jaringan, terkuat ${l.strongest} dBm, beban ${l.loadDbm} dBm`
-
 const toNet = (r: WifiScanResult): ScanNet => ({
   ssid: r.ssid, bssid: r.bssid, band: r.band, channel: r.channel, width: r.width,
   freqStart: r.freq_start, freqEnd: r.freq_end, rssi: r.rssi, security: r.security, standard: r.standard,
