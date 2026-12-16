@@ -1,0 +1,224 @@
+# NetPlant — Layout Jaringan Gedung
+
+Aplikasi web untuk memetakan **jalur kabel internet**, **tata letak access point (AP)**, dan **inventaris perangkat jaringan** di atas denah gedung, lengkap dengan pencatatan **data channel Wi-Fi** tiap AP dan deteksi bentrok channel.
+
+Dibangun dengan React + TypeScript + Konva, dengan backend Supabase (Postgres, Auth, Storage, Realtime, Row Level Security).
+
+![Editor denah](docs/editor.png)
+
+| Dashboard | Channel Planner |
+| --- | --- |
+| ![Dashboard](docs/dashboard.png) | ![Channel planner](docs/channel-planner.png) |
+
+## Fitur
+
+- **Gedung & lantai**: CRUD gedung/lantai, unggah gambar denah (PNG/JPG/WEBP/SVG), dan kalibrasi skala dengan dua titik.
+- **Editor denah (kanvas)**
+  - Zoom (scroll), geser, snap ke grid (0,25–2 m), serta layer Ruangan/Perangkat/Kabel/Label/Coverage yang bisa ditampilkan atau disembunyikan.
+  - Tambah perangkat dengan klik atau drag & drop dari panel. Perangkat inventaris yang belum ditempatkan bisa diseret langsung ke denah.
+  - Gambar jalur kabel (polyline) dari perangkat A ke B. Panjang kabel dihitung otomatis dari skala, warna mengikuti jenis kabel (Cat5e/Cat6/Cat6A/Fiber), dan titik belok bisa diedit.
+  - Gambar ruangan (poligon). Perangkat otomatis terhubung ke ruangan tempatnya berada.
+  - Ukur jarak, lingkaran coverage AP, dan mode **warna per channel** untuk melihat interferensi.
+  - Undo/redo, autosave dengan indikator "tersimpan", dan sinkronisasi realtime antar teknisi.
+  - Ekspor **PNG** dan **PDF** (denah, legenda, daftar perangkat, daftar kabel).
+  - Shortcut: `V` pilih, `C` kabel, `R` ruangan, `M` ukur, `K` kalibrasi, `A` tambah AP, `0` fit, `Esc` batal, `Del` lepas/hapus, `Ctrl+Z`/`Ctrl+Y`.
+- **Inventaris**: filter (gedung, lantai, tipe, status, merek), pencarian (nama/MAC/IP/serial), sorting, dan pagination. Validasi MAC & IP serta cek duplikat. Foto perangkat, riwayat perubahan, dan tombol "Lihat di denah".
+- **Data channel AP**: banyak radio per AP (2.4/5/6 GHz), channel, lebar channel, TX power, SSID, dan maksimum klien. Validasi channel dilakukan di frontend **dan** database.
+- **Channel Planner**: tabel channel per AP, deteksi bentrok (channel sama/tumpang tindih dalam radius ambang, default 15 m), grafik pemakaian channel, riwayat perubahan, dan laporan PDF.
+- **Dashboard**: ringkasan gedung/lantai, AP aktif, total kabel per jenis, jumlah bentrok, perangkat maintenance/rusak, dan aktivitas terbaru.
+- **Import/Export**: import CSV/Excel dengan template dan pratinjau validasi, serta export CSV/Excel.
+- **Multi-user & multi-organisasi**: role `admin` / `teknisi` / `viewer` yang ditegakkan oleh RLS, undangan memakai kode organisasi, dan mode gelap.
+
+## Teknologi
+
+React 18 · Vite · TypeScript (strict) · Tailwind CSS v4 · react-konva · Zustand · TanStack Query · React Hook Form + Zod · Recharts · jsPDF · Supabase · Vitest · GitHub Actions
+
+## Menjalankan secara lokal
+
+```bash
+git clone https://github.com/pustik-IT/net-plant.git
+cd net-plant
+npm install
+cp .env.example .env   # isi VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
+npm run dev            # http://localhost:5173
+```
+
+### Menyiapkan database Supabase
+
+1. Buat project di [supabase.com](https://supabase.com).
+2. Terapkan migrasi:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push
+   ```
+   Alternatifnya, jalankan file di `supabase/migrations/` secara berurutan lewat SQL Editor.
+3. (Opsional) Isi data contoh: jalankan `supabase/seed.sql` di SQL Editor. Seed membuat organisasi demo dengan **kode `DEMO2026`**.
+4. Di **Authentication → URL Configuration**, isi *Site URL* dan *Redirect URLs* dengan URL aplikasi (mis. `http://localhost:5173` dan URL GitHub Pages/Vercel Anda), agar magic link & konfirmasi email berfungsi.
+5. Salin *Project URL* dan *publishable/anon key* (Project Settings → API) ke `.env`.
+
+### Akun & role
+
+- Saat **mendaftar tanpa kode**, user membuat organisasi baru dan otomatis menjadi **admin**.
+- Saat **mendaftar dengan kode organisasi**, user bergabung sebagai **viewer**. Anggota pertama sebuah organisasi menjadi admin. Contoh: user pertama yang daftar dengan `DEMO2026` menjadi admin organisasi demo.
+- Admin mengatur role anggota di menu **Pengaturan**.
+
+| Role | Lihat | Tambah/ubah | Hapus & kelola anggota |
+| --- | :---: | :---: | :---: |
+| viewer | ✓ | | |
+| teknisi | ✓ | ✓ | |
+| admin | ✓ | ✓ | ✓ |
+
+## Deploy
+
+### GitHub Pages (otomatis)
+
+1. Di repo GitHub: **Settings → Secrets and variables → Actions**, tambahkan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`.
+2. **Settings → Pages → Source: GitHub Actions**.
+3. Push ke `main`. Workflow `deploy.yml` akan build (dengan `BASE_PATH=/<nama-repo>/`) lalu publish ke `https://<user>.github.io/<nama-repo>/`.
+4. Tambahkan URL tersebut di Redirect URLs Supabase.
+
+### Vercel
+
+Import repo di Vercel, tambahkan dua environment variable di atas, lalu deploy. `vercel.json` sudah mengatur rewrite SPA.
+
+## Skema database
+
+```mermaid
+erDiagram
+  organizations ||--o{ profiles : "anggota"
+  organizations ||--o{ buildings : ""
+  buildings ||--o{ floors : ""
+  floors ||--o{ rooms : ""
+  floors ||--o{ devices : "ditempatkan"
+  rooms ||--o{ devices : ""
+  devices ||--o{ ap_radios : "radio AP"
+  floors ||--o{ cables : ""
+  devices ||--o{ cables : "from/to"
+  organizations ||--o{ change_logs : "audit"
+
+  organizations {
+    uuid id PK
+    text name
+    text join_code
+  }
+  profiles {
+    uuid id PK
+    uuid organization_id FK
+    text full_name
+    user_role role
+  }
+  buildings {
+    uuid id PK
+    text name
+    text address
+  }
+  floors {
+    uuid id PK
+    uuid building_id FK
+    text name
+    int level
+    text floorplan_path
+    numeric scale_px_per_m
+  }
+  rooms {
+    uuid id PK
+    uuid floor_id FK
+    text name
+    room_type type
+    jsonb polygon
+  }
+  devices {
+    uuid id PK
+    uuid floor_id FK
+    uuid room_id FK
+    device_type type
+    text name
+    text mac_address
+    inet ip_address
+    numeric pos_x
+    numeric pos_y
+    device_status status
+  }
+  ap_radios {
+    uuid id PK
+    uuid device_id FK
+    wifi_band band
+    int channel
+    int channel_width
+    numeric tx_power_dbm
+  }
+  cables {
+    uuid id PK
+    uuid floor_id FK
+    uuid from_device_id FK
+    uuid to_device_id FK
+    cable_type cable_type
+    jsonb path
+    numeric length_m
+  }
+  change_logs {
+    bigint id PK
+    text table_name
+    uuid record_id
+    text action
+    jsonb old_data
+    jsonb new_data
+  }
+```
+
+Catatan penting:
+
+- Setiap tabel data memiliki `organization_id`, yang diisi otomatis oleh trigger dari induknya. RLS membatasi akses per organisasi dan role.
+- `cables.length_m` dihitung oleh trigger dari `path` dan skala lantai. Panjang dihitung ulang otomatis saat skala dikalibrasi.
+- Constraint memvalidasi channel per band (2.4 GHz: 1–13, 5 GHz: daftar channel resmi, 6 GHz: 1,5,…,233) dan lebar channel. MAC, IP, dan serial dibuat unik per organisasi.
+- `change_logs` diisi trigger audit untuk gedung, lantai, perangkat, radio, dan kabel.
+- Storage bucket privat `floorplans` dan `device-photos` memakai path `<organization_id>/…`.
+
+## Struktur folder
+
+```
+├── .github/workflows/   ci.yml (lint, typecheck, test, build) · deploy.yml (GitHub Pages)
+├── supabase/
+│   ├── migrations/      skema, RLS, storage, realtime, trigger
+│   ├── seed.sql         data contoh (kode organisasi DEMO2026)
+│   └── config.toml
+├── src/
+│   ├── components/      ui/, layout/, charts/
+│   ├── features/        api.ts (query hooks), auth/, devices/, editor/
+│   ├── lib/             geometry, channel-utils, validators, exporters, storage
+│   ├── pages/           Dashboard, Buildings, FloorEditor, Inventory, ChannelPlanner, Settings
+│   ├── stores/          zustand (editor, theme)
+│   └── types/           database.types.ts (hasil supabase gen types)
+└── docs/                screenshot
+```
+
+## Skrip
+
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run dev` | server pengembangan |
+| `npm run build` | build produksi ke `dist/` |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm test` | unit test (Vitest): panjang kabel, bentrok channel, validasi MAC/IP/channel, import |
+
+Untuk memperbarui tipe database setelah mengubah skema:
+
+```bash
+npx supabase gen types typescript --project-id <project-ref> > src/types/database.types.ts
+```
+
+## Keamanan
+
+- Jangan commit `.env`. Hanya *publishable/anon key* yang dipakai di frontend. **Service role key tidak boleh** dipakai di aplikasi ini.
+- Semua otorisasi ditegakkan di database (RLS + trigger penjaga role), bukan hanya di UI.
+
+## Kontribusi
+
+1. Fork lalu buat branch fitur: `git checkout -b fitur/nama-fitur`.
+2. Pastikan `npm run lint && npm run typecheck && npm test` lulus.
+3. Buat pull request dengan deskripsi perubahan.
+
+## Lisensi
+
+[MIT](LICENSE)
