@@ -36,7 +36,7 @@ export function SpectrumChart({ band, nets, region }: { band: Band; nets: ChartN
 
   const drawn = useMemo(() => [...nets].filter((n) => n.band === band).sort((a, b) => Number(a.own) - Number(b.own) || a.rssi - b.rssi), [nets, band])
   // Label SSID: jaringan kita + 5 jaringan luar terkuat; label yang bertabrakan digeser ke atas
-  const labels = useMemo(() => {
+  const labels = (() => {
     const own = drawn.filter((n) => n.own)
     const ext = drawn.filter((n) => !n.own).sort((a, b) => b.rssi - a.rssi).slice(0, 5)
     const placed: { x: number; y: number; w: number; text: string; own: boolean; key: string }[] = []
@@ -50,7 +50,7 @@ export function SpectrumChart({ band, nets, region }: { band: Band; nets: ChartN
       placed.push({ x: lx, y: Math.max(M.t + 10, ly), w, text, own: n.own, key: n.bssid })
     }
     return placed
-  }, [drawn, x, y])
+  })()
 
   const curve = (n: ChartNet) => {
     const [s, e] = netRange(n)
