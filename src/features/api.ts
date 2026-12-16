@@ -277,12 +277,20 @@ export function useChangeLogs(table?: string, limit = 50) {
 }
 
 // ---------------- Realtime ----------------
+/**
+ * Nama channel realtime unik per pemakaian. supabase.channel(nama) mengembalikan channel yang SAMA
+ * bila nama itu masih terbuka (mis. halaman lama belum selesai menutupnya saat pindah halaman,
+ * atau dua komponen memakai hook yang sama); menambah .on() setelah subscribe() lalu melempar error.
+ */
+let channelSeq = 0
+export const uniqueChannel = (base: string) => `${base}:${++channelSeq}:${Math.random().toString(36).slice(2, 8)}`
+
 /** Dengarkan perubahan perangkat/kabel/ruangan pada satu lantai dan segarkan cache */
 export function useFloorRealtime(floorId: string) {
   const qc = useQueryClient()
   useEffect(() => {
     const channel = supabase
-      .channel(`floor-${floorId}`)
+      .channel(uniqueChannel(`floor-${floorId}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'devices', filter: `floor_id=eq.${floorId}` }, () =>
         qc.invalidateQueries({ queryKey: keys.devices }),
       )
@@ -616,7 +624,7 @@ export function useDeviceMonitor() {
   const qc = useQueryClient()
   useEffect(() => {
     const channel = supabase
-      .channel('device-monitor')
+      .channel(uniqueChannel('device-monitor'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'device_monitor' }, () => qc.invalidateQueries({ queryKey: ['device_monitor'] }))
       .subscribe()
     return () => {
