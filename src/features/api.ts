@@ -415,3 +415,78 @@ export function useDeletePorts() {
     },
   })
 }
+
+// ---------------- WiFi Analyzer ----------------
+export type Ssid = Tables<'ssids'>
+export type WifiScan = Tables<'wifi_scans'>
+export type WifiScanResult = Tables<'wifi_scan_results'>
+
+export function useSsids() {
+  return useQuery({
+    queryKey: ['ssids'],
+    queryFn: async () => unwrap(await supabase.from('ssids').select('*').order('name')),
+  })
+}
+
+export function useSaveSsid() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'ssids'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('ssids').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('ssids').insert(values).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ssids'] }),
+  })
+}
+
+export function useDeleteSsid() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('ssids').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ssids'] }),
+  })
+}
+
+export function useWifiScans() {
+  return useQuery({
+    queryKey: ['wifi_scans'],
+    queryFn: async () =>
+      unwrap(await supabase.from('wifi_scans').select('*, wifi_scan_results(count)').order('scanned_at', { ascending: false }).limit(200)) as unknown as (WifiScan & {
+        wifi_scan_results: { count: number }[]
+      })[],
+  })
+}
+
+/** Hasil beberapa scan sekaligus */
+export function useScanResults(scanIds: string[]) {
+  return useQuery({
+    queryKey: ['wifi_scan_results', [...scanIds].sort().join(',')],
+    enabled: scanIds.length > 0,
+    queryFn: async () => unwrap(await supabase.from('wifi_scan_results').select('*').in('scan_id', scanIds).order('rssi', { ascending: false })),
+  })
+}
+
+export function useCreateScan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ scan, results }: { scan: TablesInsert<'wifi_scans'>; results: Omit<TablesInsert<'wifi_scan_results'>, 'scan_id'>[] }) => {
+      const created = unwrap(await supabase.from('wifi_scans').insert(scan).select().single())
+      try {
+        if (results.length) unwrap(await supabase.from('wifi_scan_results').insert(results.map((r) => ({ ...r, scan_id: created.id }))).select('id'))
+      } catch (err) {
+        await supabase.from('wifi_scans').delete().eq('id', created.id) // jangan tinggalkan sesi kosong
+        throw err
+      }
+      return created
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['wifi_scans'] }),
+  })
+}
+
+export function useDeleteScan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('wifi_scans').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['wifi_scans'] }),
+  })
+}

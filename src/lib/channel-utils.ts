@@ -47,7 +47,8 @@ export function frequencyRange(band: Band, channel: number, width: number): [num
   const f = base + channel * 5
   // lebar 20 MHz: [f-10, f+10]; untuk bonding, cari blok yang selaras
   const start20 = f - 10
-  const origin = band === '5GHz' ? 5170 : 5945 // awal channel 36 / channel 1 (6GHz)
+  // awal blok: ch 36 (5170 MHz) untuk UNII-1/2/2e, ch 149 (5735 MHz) untuk UNII-3 — grid UNII-3 bergeser 5 MHz, ch 1 (5945 MHz) untuk 6 GHz
+  const origin = band === '5GHz' ? (channel >= 149 ? 5735 : 5170) : 5945
   const blockStart = origin + Math.floor((start20 - origin) / width) * width
   return [blockStart, blockStart + width]
 }

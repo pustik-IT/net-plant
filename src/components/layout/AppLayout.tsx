@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { BookOpen, Building2, LayoutDashboard, LogOut, Menu, Moon, Radio, Server, Settings, Sun, Wifi, X } from 'lucide-react'
+import { BookOpen, Building2, Radar, LayoutDashboard, LogOut, Menu, Moon, Radio, Server, Settings, Sun, Wifi, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useTheme } from '@/stores/theme'
 import { ROLE_LABEL } from '@/lib/constants'
@@ -11,6 +11,7 @@ const NAV = [
   { to: '/buildings', label: 'Gedung & Denah', icon: Building2 },
   { to: '/inventory', label: 'Inventaris', icon: Server },
   { to: '/channels', label: 'Channel Planner', icon: Radio },
+  { to: '/analyzer', label: 'WiFi Analyzer', icon: Radar },
   { to: '/models', label: 'Katalog Perangkat', icon: BookOpen },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
 ]

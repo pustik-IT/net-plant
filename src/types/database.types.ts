@@ -8,6 +8,129 @@ export type Database = {
   }
   public: {
     Tables: {
+      wifi_scan_results: {
+        Row: {
+          id: string
+          organization_id: string
+          scan_id: string
+          ssid: string
+          bssid: string
+          band: Database['public']['Enums']['wifi_band']
+          channel: number
+          width: number
+          freq_start: number | null
+          freq_end: number | null
+          rssi: number
+          security: string | null
+          standard: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          scan_id: string
+          ssid?: string
+          bssid: string
+          band: Database['public']['Enums']['wifi_band']
+          channel: number
+          width?: number
+          freq_start?: number | null
+          freq_end?: number | null
+          rssi: number
+          security?: string | null
+          standard?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          scan_id?: string
+          ssid?: string
+          bssid?: string
+          band?: Database['public']['Enums']['wifi_band']
+          channel?: number
+          width?: number
+          freq_start?: number | null
+          freq_end?: number | null
+          rssi?: number
+          security?: string | null
+          standard?: string | null
+        }
+        Relationships: []
+      }
+      wifi_scans: {
+        Row: {
+          id: string
+          organization_id: string
+          floor_id: string | null
+          pos_x: number | null
+          pos_y: number | null
+          location: string | null
+          source: string
+          scanned_at: string
+          created_by: string | null
+          notes: string | null
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          floor_id?: string | null
+          pos_x?: number | null
+          pos_y?: number | null
+          location?: string | null
+          source?: string
+          scanned_at?: string
+          created_by?: string | null
+          notes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          floor_id?: string | null
+          pos_x?: number | null
+          pos_y?: number | null
+          location?: string | null
+          source?: string
+          scanned_at?: string
+          created_by?: string | null
+          notes?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      ssids: {
+        Row: {
+          id: string
+          organization_id: string
+          name: string
+          security: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          name: string
+          security?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          name?: string
+          security?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       device_ports: {
         Row: {
           id: string

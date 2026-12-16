@@ -17,6 +17,7 @@ const InventoryPage = lazy(() => import('@/pages/InventoryPage'))
 const ChannelPlannerPage = lazy(() => import('@/pages/ChannelPlannerPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const CatalogPage = lazy(() => import('@/pages/CatalogPage'))
+const AnalyzerPage = lazy(() => import('@/pages/AnalyzerPage'))
 
 function Protected() {
   const { session, loading, profile } = useAuth()
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="floors/:floorId" element={<FloorEditorPage />} />
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="channels" element={<ChannelPlannerPage />} />
+            <Route path="analyzer" element={<AnalyzerPage />} />
             <Route path="models" element={<CatalogPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
