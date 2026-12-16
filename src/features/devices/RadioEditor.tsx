@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +12,7 @@ import { modelGain, modelMaxTx, DEFAULT_GAIN } from '@/lib/coverage'
 import { CHANNELS, WIDTHS, channelColor, type Band } from '@/lib/channel-utils'
 import { parseSsids, radioSchema, type RadioFormInput, type RadioFormValues } from '@/lib/validators'
 import { errorMessage } from '@/lib/utils'
+import { isAllowed, radioIssues } from '@/lib/dataQuality'
 
 function RadioForm({ deviceId, radio, model, onDone }: { deviceId: string; radio?: Radio; model?: ApModel; onDone: () => void }) {
   const save = useSaveRadio()
@@ -33,6 +34,12 @@ function RadioForm({ deviceId, radio, model, onDone }: { deviceId: string; radio
   const txVal = watch('tx_power_dbm')
   const gainVal = watch('antenna_gain_dbi')
   const tx = txVal === '' || txVal == null ? maxTx : Number(txVal)
+  const issues = radioIssues({
+    band,
+    channel: Number(watch('channel')),
+    channel_width: Number(watch('channel_width')),
+    tx_power_dbm: txVal === '' || txVal == null ? null : Number(txVal),
+  })
   const gain = gainVal === '' || gainVal == null ? catalogGain ?? DEFAULT_GAIN : Number(gainVal)
 
   async function onSubmit(v: RadioFormValues) {
@@ -74,7 +81,7 @@ function RadioForm({ deviceId, radio, model, onDone }: { deviceId: string; radio
       </Field>
       <Field label="Channel" error={e.channel?.message}>
         <Select {...register('channel')}>
-          {CHANNELS[band].map((c) => <option key={c} value={c}>{c}</option>)}
+          {CHANNELS[band].map((c) => <option key={c} value={c}>{c}{isAllowed(band, c) ? '' : ' — tidak diizinkan di ID'}</option>)}
         </Select>
       </Field>
       <Field label="Lebar (MHz)" error={e.channel_width?.message}>
@@ -92,6 +99,14 @@ function RadioForm({ deviceId, radio, model, onDone }: { deviceId: string; radio
         <span>EIRP ≈ <b className="text-foreground">{tx != null ? (tx + gain).toFixed(1) : '?'} dBm</b></span>
         {maxTx != null && tx != null && tx > maxTx && <span className="text-destructive">Melebihi TX maks model ({maxTx} dBm)</span>}
       </div>
+      {issues.length > 0 && (
+        <div className="col-span-2 space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          {issues.map((i) => (
+            <p key={i.kind} className="flex gap-1.5"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{i.text}</p>
+          ))}
+          <p className="opacity-80">Tetap bisa disimpan bila memang begitu konfigurasi di perangkat — tetapi sebaiknya perangkatnya ikut diubah.</p>
+        </div>
+      )}
       <Field label="SSID (pisahkan dengan koma)" className="col-span-2">
         <Textarea rows={2} className="min-h-0" {...register('ssid_text')} />
       </Field>
@@ -131,6 +146,11 @@ export function RadioEditor({ deviceId, radios, conflicted, model }: { deviceId:
                 {r.tx_power_dbm != null && <span className="text-muted-foreground">· {r.tx_power_dbm} dBm</span>}
                 {r.antenna_gain_dbi != null && <span className="text-muted-foreground">· {r.antenna_gain_dbi} dBi</span>}
                 {conflicted?.has(r.id) && <Badge tone="red">Bentrok</Badge>}
+                {radioIssues(r).map((i) => (
+                  <Badge key={i.kind} tone={i.severity === 'error' ? 'red' : 'yellow'} title={i.text}>
+                    {i.kind === 'daya' ? 'Daya tidak lazim' : 'Di luar regulasi'}
+                  </Badge>
+                ))}
               </div>
               <p className="truncate text-xs text-muted-foreground">
                 {r.ssid_list.length ? r.ssid_list.join(', ') : 'Tanpa SSID'}

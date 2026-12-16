@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Activity, AlertTriangle, Building2, Cable, CalendarClock, Layers, Radio, ShieldAlert, Wrench, Zap } from 'lucide-react'
+import { Activity, AlertTriangle, ClipboardCheck, Building2, Cable, CalendarClock, Layers, Radio, ShieldAlert, Wrench, Zap } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,6 +16,7 @@ import { useEditor } from '@/stores/editor'
 import { usePoeBudgets } from '@/features/poe/usePoe'
 import { PoeBar } from '@/features/poe/PoeBar'
 import { reminders } from '@/lib/maintenance'
+import { deviceIssues, ISSUE_LABEL } from '@/lib/dataQuality'
 import { Constants } from '@/types/database.types'
 
 function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Building2; label: string; value: string | number; sub?: string; tone?: 'warn' }) {
@@ -92,6 +93,36 @@ export default function DashboardPage() {
         <BarCard title="Panjang kabel per jenis" data={stats.cableByType} unit=" m" />
         <BarCard title="Perangkat per tipe" description={stats.unplaced ? `${stats.unplaced} perangkat belum ditempatkan di denah` : undefined} data={stats.byType} unit=" unit" />
       </div>
+      {(() => {
+        const list = deviceIssues(devices.data ?? [])
+        if (!list.length) return null
+        const errors = list.filter((x) => x.issues.some((i) => i.severity === 'error')).length
+        return (
+          <Card className="mb-6">
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2"><ClipboardCheck className="size-4" /> Data perlu dirapikan</CardTitle>
+              <div className="flex flex-wrap gap-2 text-sm">
+                {errors > 0 && <Badge tone="red">{errors} di luar regulasi</Badge>}
+                <Badge tone="yellow">{list.length} perangkat</Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y text-sm">
+                {list.slice(0, 8).map((x) => (
+                  <li key={x.id} className="flex cursor-pointer flex-wrap items-center gap-2 py-2 hover:bg-muted/40" onClick={() => navigate(`/inventory?device=${x.id}`)}>
+                    <b>{x.name}</b>
+                    {[...new Set(x.issues.map((i) => i.kind))].map((k) => (
+                      <Badge key={k} tone={x.issues.some((i) => i.kind === k && i.severity === 'error') ? 'red' : 'yellow'}>{ISSUE_LABEL[k]}</Badge>
+                    ))}
+                    <span className="w-full text-xs text-muted-foreground">{x.issues[0].text}</span>
+                  </li>
+                ))}
+              </ul>
+              {list.length > 8 && <p className="mt-2 text-xs text-muted-foreground">+{list.length - 8} perangkat lainnya</p>}
+            </CardContent>
+          </Card>
+        )
+      })()}
       {(() => {
         const rows = (monitor.data ?? []).filter((m) => m.last_check_at)
         const devById = new Map((devices.data ?? []).map((d) => [d.id, d]))

@@ -7,6 +7,7 @@ import { PageHeader, tableCls } from '@/components/ui/misc'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AgentsCard } from '@/features/monitor/AgentsCard'
+import { BackupCard } from '@/features/backup/BackupCard'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -164,6 +165,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
         {isAdmin && <AgentsCard />}
+        {isAdmin && <BackupCard />}
       </div>
       <ConfirmDialog
         open={!!removing}

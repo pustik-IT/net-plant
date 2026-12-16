@@ -1,0 +1,61 @@
+name: Tes situs produksi (E2E)
+
+# Login ke situs produksi dengan akun uji, lalu membuka semua halaman (lewat menu & URL langsung).
+# Gagal -> GitHub mengirim email ke pemilik repo. Berjalan setelah setiap deploy dan setiap hari.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   E2E_EMAIL, E2E_PASSWORD — akun uji khusus, peran VIEWER (hanya baca), sudah konfirmasi email.
+# Tanpa secrets, workflow dilewati dengan peringatan.
+
+on:
+  workflow_run:
+    workflows: ['Deploy ke GitHub Pages']
+    types: [completed]
+  schedule:
+    - cron: '7 23 * * *' # setiap hari 06:07 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      SCREENSHOTS: '0'
+    steps:
+      - name: Cek secrets
+        id: cek
+        run: |
+          if [ -z "$E2E_EMAIL" ] || [ -z "$E2E_PASSWORD" ]; then
+            echo "::warning::Tes E2E dilewati: tambahkan secrets E2E_EMAIL dan E2E_PASSWORD (akun uji peran Viewer)."
+            echo "jalan=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "jalan=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cek.outputs.jalan == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cek.outputs.jalan == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.cek.outputs.jalan == 'true'
+        run: npm ci
+      - if: steps.cek.outputs.jalan == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Tunggu GitHub Pages memperbarui situs
+        if: steps.cek.outputs.jalan == 'true' && github.event_name == 'workflow_run'
+        run: sleep 45
+      - name: Jalankan tes
+        if: steps.cek.outputs.jalan == 'true'
+        run: node e2e/smoke.mjs

@@ -31,6 +31,8 @@ Dibangun dengan React + TypeScript + Konva, dengan backend Supabase (Postgres, A
 - **Perawatan & garansi**: tab *Perawatan* di detail perangkat untuk mencatat perbaikan, penggantian, upgrade firmware (versi firmware perangkat ikut diperbarui otomatis), inspeksi, dll. beserta biaya, downtime, dan jadwal berikutnya. Tanggal garansi & akhir dukungan vendor (EoL) per perangkat. Dashboard menampilkan pengingat: garansi habis/≤ 90 hari, EoL ≤ 180 hari, jadwal perawatan terlewat/≤ 30 hari.
 - **Topologi jaringan** (menu *Topologi*): diagram logis otomatis dari data kabel — router di puncak, lalu switch dan AP; patch panel dilipat menjadi tautan langsung ("via PP:5"), tautan cadangan/loop digambar putus-putus, label port di tiap tautan, filter per gedung, klik perangkat untuk detail, ekspor SVG.
 - **Status online/offline otomatis**: agen kecil `tools/netplant-agent.py` (Python 3, tanpa dependensi) dijalankan di komputer dalam jaringan lokal; tiap 5 menit melakukan ping ke IP perangkat dan melapor ke Edge Function `agent` memakai token agen (dibuat admin di Pengaturan, hanya hash SHA-256 yang disimpan, bisa dicabut). Opsional `--scan` mengunggah scan WiFi ke WiFi Analyzer. Status tampil di Dashboard (perangkat offline + terakhir terlihat), Inventaris, dan detail perangkat; riwayat online/offline dicatat hanya saat status berubah. Server cloud tidak bisa menjangkau IP lokal, karena itu dipakai agen.
+- **Kualitas data**: Dashboard menampilkan *Data perlu dirapikan* — channel di luar regulasi Indonesia (5 GHz hanya 36–64 & 149–161, termasuk kanal lebar yang melewati batas), TX power tidak lazim untuk AP indoor (> 23 dBm), perangkat jaringan tanpa IP, dan perangkat tanpa model katalog. Form radio memberi peringatan yang sama saat diisi.
+- **Cadangan data**: Admin bisa mengunduh seluruh data organisasi sebagai JSON dari **Pengaturan → Cadangan data**; backup database lengkap terenkripsi berjalan mingguan lewat GitHub Actions (lihat Deploy).
 - **Estimasi biaya (BOM)** (`/cost`): daftar material otomatis — perangkat per merek/model, kabel per tipe (panjang jalur di denah + cadangan %), konektor RJ45/fiber (2 per jalur), plus item lain/jasa manual. Harga satuan diisi langsung di tabel dan disimpan per organisasi (`price_items`) untuk dipakai ulang; cakupan per gedung/lantai, PPN bisa diatur. Ekspor ke Excel (dengan rumus) dan PDF.
 - **Validasi site survey**: alat *Titik survey* (S) di editor denah — klik lokasi pengukuran lalu isi dBm terukur atau impor hasil scan. Titik tampil di denah dengan warna sinyal terukur dan selisih terhadap prediksi heatmap; panel kiri menghitung rata-rata selisih & MAE, memberi saran, dan menyarankan lingkungan lantai yang paling cocok dengan data lapangan (bisa langsung diterapkan).
 - **Label QR**: cetak lembar label A4 (3 ukuran: 38×21, 50×30, 70×37 mm) untuk perangkat & kabel dari Inventaris, detail perangkat, atau panel kabel. QR membuka data perangkat (`/inventory?device=…`) atau kabel di denah (`/floors/…?cable=…`); bila belum login, setelah login pengguna langsung diarahkan ke tautan tersebut.
@@ -125,6 +127,26 @@ Workflow `.github/workflows/keepalive.yml` berjalan otomatis setiap hari (01:23 
 Syarat: secrets `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (sama dengan untuk deploy). Uji manual: **Actions → Keep-alive → Run workflow**. Cek heartbeat terakhir di SQL editor: `select * from private.keepalive;`.
 
 Aplikasi web di GitHub Pages bersifat statis dan tidak ikut "tidur". Satu-satunya jaminan penuh agar database tidak pernah di-pause adalah paket berbayar Supabase (Pro); keep-alive ini adalah cara untuk paket Free.
+
+### Backup mingguan terenkripsi
+
+Workflow `.github/workflows/backup.yml` menjalankan `pg_dump` (Postgres 17) setiap Senin 01:41 WIB, mengenkripsi hasilnya (AES-256, gpg) lalu menyimpannya sebagai artifact selama 90 hari. Enkripsi wajib karena artifact di repo publik bisa diunduh siapa pun yang login GitHub.
+
+1. Supabase Dashboard → **Connect** → salin string **Session pooler** (berisi password database) → simpan sebagai secret `SUPABASE_DB_URL`.
+2. Buat kata sandi panjang (≥ 16 karakter) → secret `BACKUP_PASSPHRASE`. **Simpan juga di tempat aman** — tanpa ini backup tidak bisa dibuka.
+3. Uji: **Actions → Backup database → Run workflow**.
+
+Memulihkan: `gpg -d netplant-<tanggal>.dump.gpg > netplant.dump` lalu `pg_restore --clean --if-exists --no-owner -d "<URL database>" netplant.dump`.
+
+### Tes situs produksi (E2E)
+
+Workflow `.github/workflows/e2e.yml` login ke situs produksi lalu membuka semua halaman lewat menu dan lewat URL langsung, setelah setiap deploy dan setiap hari. Bila ada layar error/kosong atau error JavaScript, run gagal dan GitHub mengirim email.
+
+1. Daftarkan akun uji (mis. `netplant-test@…`), konfirmasi email, gabung ke organisasi dengan kode — perannya otomatis **Viewer** (hanya baca). Biarkan tetap Viewer.
+2. Simpan sebagai secrets `E2E_EMAIL` dan `E2E_PASSWORD`.
+3. Lokal: `E2E_EMAIL=… E2E_PASSWORD=… npm run test:e2e` (butuh `npx playwright install chromium`).
+
+Screenshot kegagalan tidak disimpan di CI (bisa memuat data organisasi); jalankan lokal untuk melihatnya.
 
 ## Skema database
 
