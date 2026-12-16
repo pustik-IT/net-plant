@@ -58,6 +58,8 @@ export const deviceSchema = z.object({
   firmware: optionalText,
   mount: z.enum(['ceiling', 'wall', 'rack', 'desk']).nullable().optional(),
   install_date: optionalText,
+  warranty_until: optionalText,
+  eol_date: optionalText,
   coverage_radius_m: z.coerce.number().positive('Harus > 0').max(200),
   coverage_mode: z.enum(['auto', 'manual']).default('auto'),
   ap_model_id: optionalText,

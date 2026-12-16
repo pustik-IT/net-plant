@@ -1,18 +1,19 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertTriangle, Building2, Cable, Layers, Radio, Wrench, Zap } from 'lucide-react'
+import { AlertTriangle, Building2, Cable, CalendarClock, Layers, Radio, ShieldAlert, Wrench, Zap } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { BarCard } from '@/components/charts/BarCard'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useBuildings, useCables, useChangeLogs, useDevices, useFloors } from '@/features/api'
+import { useBuildings, useCables, useChangeLogs, useDevices, useFloors, useMaintenanceSchedule } from '@/features/api'
 import { findConflicts, type Band, type RadioForConflict } from '@/lib/channel-utils'
 import { DEVICE_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { useEditor } from '@/stores/editor'
 import { usePoeBudgets } from '@/features/poe/usePoe'
 import { PoeBar } from '@/features/poe/PoeBar'
+import { reminders } from '@/lib/maintenance'
 import { Constants } from '@/types/database.types'
 
 function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Building2; label: string; value: string | number; sub?: string; tone?: 'warn' }) {
@@ -34,6 +35,7 @@ const ACTION_LABEL: Record<string, string> = { INSERT: 'ditambahkan', UPDATE: 'd
 export default function DashboardPage() {
   const navigate = useNavigate()
   const poe = usePoeBudgets()
+  const schedule = useMaintenanceSchedule()
   const { organization, profile } = useAuth()
   const buildings = useBuildings()
   const floors = useFloors()
@@ -101,6 +103,32 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       )}
+      {(() => {
+        const list = reminders(devices.data ?? [], schedule.data ?? [])
+        if (!list.length) return null
+        const Icon = { garansi: ShieldAlert, eol: AlertTriangle, jadwal: CalendarClock }
+        return (
+          <Card className="mb-6">
+            <CardHeader><CardTitle className="flex items-center gap-2"><CalendarClock className="size-4" /> Pengingat perawatan & garansi</CardTitle></CardHeader>
+            <CardContent>
+              <ul className="divide-y text-sm">
+                {list.slice(0, 12).map((r) => {
+                  const I = Icon[r.kind]
+                  return (
+                    <li key={`${r.deviceId}-${r.kind}`} className="flex cursor-pointer flex-wrap items-center gap-2 py-2 hover:bg-muted/40" onClick={() => navigate(`/inventory?device=${r.deviceId}`)}>
+                      <I className={r.overdue ? 'size-4 text-destructive' : 'size-4 text-amber-600'} />
+                      <b>{r.deviceName}</b>
+                      <span className="text-muted-foreground">{r.text}</span>
+                      <Badge tone={r.overdue ? 'red' : 'yellow'} className="ml-auto">{new Date(`${r.date}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</Badge>
+                    </li>
+                  )
+                })}
+              </ul>
+              {list.length > 12 && <p className="mt-2 text-xs text-muted-foreground">+{list.length - 12} pengingat lain</p>}
+            </CardContent>
+          </Card>
+        )
+      })()}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row items-center justify-between">

@@ -9,10 +9,11 @@ import { DeviceForm } from './DeviceForm'
 import { RadioEditor } from './RadioEditor'
 import { DevicePhoto } from './DevicePhoto'
 import { PortsTab } from './PortsTab'
+import { MaintenanceTab } from './MaintenanceTab'
 import { LabelsDialog } from '@/features/labels/LabelsDialog'
 import { useModelMap } from '@/features/coverage/useCoverage'
 
-type Tab = 'detail' | 'radio' | 'port' | 'foto' | 'riwayat'
+type Tab = 'detail' | 'radio' | 'port' | 'perawatan' | 'foto' | 'riwayat'
 
 function DeviceHistory({ deviceId }: { deviceId: string }) {
   const logs = useChangeLogs(undefined, 200)
@@ -65,8 +66,9 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
             { value: 'detail', label: 'Detail' },
             ...(isAp ? [{ value: 'radio' as const, label: 'Channel' }] : []),
             { value: 'port', label: 'Port' },
+            { value: 'perawatan', label: 'Perawatan' },
             { value: 'foto', label: 'Foto' },
-            { value: 'riwayat', label: 'Riwayat' },
+            { value: 'riwayat', label: 'Log perubahan' },
           ]}
         />
         <div className="flex gap-2">
@@ -81,6 +83,7 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
       {tab === 'detail' && <DeviceForm device={device} onSaved={onClose} />}
       {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} model={models.get(device.ap_model_id ?? '')} />}
       {tab === 'port' && <PortsTab device={device} />}
+      {tab === 'perawatan' && <MaintenanceTab device={device} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {tab === 'riwayat' && <DeviceHistory deviceId={device.id} />}
       {labelOpen && <LabelsDialog onClose={() => setLabelOpen(false)} deviceIds={[device.id]} />}

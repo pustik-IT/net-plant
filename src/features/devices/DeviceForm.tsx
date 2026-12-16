@@ -36,6 +36,8 @@ function toFormValues(d?: Partial<Device> | null): DeviceFormInput {
     firmware: d?.firmware ?? '',
     mount: d?.mount ?? null,
     install_date: d?.install_date ?? '',
+    warranty_until: d?.warranty_until ?? '',
+    eol_date: d?.eol_date ?? '',
     coverage_radius_m: d?.coverage_radius_m ?? 12,
     coverage_mode: d?.coverage_mode ?? 'auto',
     ap_model_id: d?.ap_model_id ?? '',
@@ -230,6 +232,12 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
         )}
         <Field label="Tanggal pasang">
           <Input type="date" {...register('install_date')} />
+        </Field>
+        <Field label="Garansi sampai">
+          <Input type="date" {...register('warranty_until')} />
+        </Field>
+        <Field label="Akhir dukungan vendor (EoL)">
+          <Input type="date" {...register('eol_date')} />
         </Field>
         {type === 'access_point' && (
           <Field label="Coverage di denah">

@@ -8,6 +8,58 @@ export type Database = {
   }
   public: {
     Tables: {
+      maintenance_logs: {
+        Row: {
+          id: string
+          organization_id: string
+          device_id: string
+          performed_at: string
+          kind: string
+          description: string
+          technician: string | null
+          performed_by: string | null
+          cost: number | null
+          downtime_minutes: number | null
+          firmware_version: string | null
+          next_due: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          device_id: string
+          performed_at?: string
+          kind: string
+          description: string
+          technician?: string | null
+          performed_by?: string | null
+          cost?: number | null
+          downtime_minutes?: number | null
+          firmware_version?: string | null
+          next_due?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          device_id?: string
+          performed_at?: string
+          kind?: string
+          description?: string
+          technician?: string | null
+          performed_by?: string | null
+          cost?: number | null
+          downtime_minutes?: number | null
+          firmware_version?: string | null
+          next_due?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       vlans: {
         Row: {
           id: string
@@ -596,6 +648,8 @@ export type Database = {
       }
       devices: {
         Row: {
+          warranty_until: string | null
+          eol_date: string | null
           power_draw_w: number | null
           ap_model_id: string | null
           network_model_id: string | null
@@ -625,6 +679,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          warranty_until?: string | null
+          eol_date?: string | null
           power_draw_w?: number | null
           ap_model_id?: string | null
           network_model_id?: string | null
@@ -653,6 +709,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          warranty_until?: string | null
+          eol_date?: string | null
           power_draw_w?: number | null
           ap_model_id?: string | null
           network_model_id?: string | null

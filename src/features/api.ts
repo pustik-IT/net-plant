@@ -539,3 +539,44 @@ export function useDeleteVlan() {
     },
   })
 }
+
+// ---------------- Perawatan ----------------
+export type MaintenanceLog = Tables<'maintenance_logs'>
+
+/** Log perawatan satu perangkat (lengkap) */
+export function useMaintenanceLogs(deviceId: string) {
+  return useQuery({
+    queryKey: ['maintenance', deviceId],
+    queryFn: async () => unwrap(await supabase.from('maintenance_logs').select('*').eq('device_id', deviceId).order('performed_at', { ascending: false }).order('created_at', { ascending: false })),
+  })
+}
+
+/** Ringkasan semua log (untuk pengingat dashboard) */
+export function useMaintenanceSchedule() {
+  return useQuery({
+    queryKey: ['maintenance', 'schedule'],
+    queryFn: async () => unwrap(await supabase.from('maintenance_logs').select('device_id, performed_at, next_due').order('performed_at', { ascending: false }).limit(5000)),
+  })
+}
+
+export function useSaveMaintenance() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'maintenance_logs'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('maintenance_logs').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('maintenance_logs').insert(values).select().single()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['maintenance'] })
+      qc.invalidateQueries({ queryKey: keys.devices }) // firmware bisa ikut berubah
+    },
+  })
+}
+
+export function useDeleteMaintenance() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('maintenance_logs').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['maintenance'] }),
+  })
+}
