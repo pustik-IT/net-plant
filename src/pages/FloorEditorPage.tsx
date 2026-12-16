@@ -73,10 +73,12 @@ export default function FloorEditorPage() {
   const { tool, setTool, selection, select, layers, toggleLayer, snap, setSnap, gridM, setGridM, colorMode, setColorMode,
     conflictThresholdM, past, future, undo, redo, resetDraft, resetHistory, newDeviceType, setNewDeviceType } = ed
 
+  const cableParam = params.get('cable')
   useEffect(() => {
     resetHistory()
     if (highlightId) select({ kind: 'device', id: highlightId })
-  }, [floorId, highlightId, resetHistory, select])
+    else if (cableParam) select({ kind: 'cable', id: cableParam }) // tautan dari label QR kabel
+  }, [floorId, highlightId, cableParam, resetHistory, select])
 
   const imageQ = useQuery({
     queryKey: ['floorplan', floorQ.data?.floorplan_path],

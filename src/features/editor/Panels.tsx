@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { MapPinOff, Trash2, X } from 'lucide-react'
+import { MapPinOff, QrCode, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog } from '@/components/ui/dialog'
@@ -21,6 +21,7 @@ import { Constants, type Enums } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
 import { naturalCompare, portCapacity, portLinks } from '@/lib/ports'
 import { MATERIALS, isMaterial, type Material } from '@/lib/walls'
+import { LabelsDialog } from '@/features/labels/LabelsDialog'
 import type { FloorActions } from './actions'
 
 function PanelShell({ title, subtitle, onClose, children }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
@@ -203,6 +204,7 @@ export function CablePanel({ cable, devices, actions, onClose }: { cable: Cable;
   const { canWrite, isAdmin } = useAuth()
   const save = useSaveCable()
   const [v, setV] = useState(cableToValues(cable))
+  const [labelOpen, setLabelOpen] = useState(false)
   useEffect(() => setV(cableToValues(cable)), [cable])
   const name = (id: string | null) => devices.find((d) => d.id === id)?.name ?? '—'
 
@@ -219,6 +221,8 @@ export function CablePanel({ cable, devices, actions, onClose }: { cable: Cable;
         Panjang dihitung otomatis dari jalur di denah: <b className="text-foreground">{cable.length_m ?? 0} m</b>.
         {canWrite && ' Seret titik putih untuk mengubah jalur, klik ganda pada kabel untuk menambah titik belok, klik ganda titik untuk menghapusnya.'}
       </div>
+      <Button size="sm" variant="outline" className="mt-3" onClick={() => setLabelOpen(true)}><QrCode /> Label QR kabel</Button>
+      {labelOpen && <LabelsDialog onClose={() => setLabelOpen(false)} cableIds={[cable.id]} />}
       {canWrite && (
         <div className="mt-4 flex flex-wrap justify-between gap-2 border-t pt-4">
           {isAdmin ? (

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { PageLoader } from '@/components/ui/misc'
@@ -21,8 +21,10 @@ const AnalyzerPage = lazy(() => import('@/pages/AnalyzerPage'))
 
 function Protected() {
   const { session, loading, profile } = useAuth()
+  const location = useLocation()
   if (loading) return <PageLoader />
-  if (!session) return <Navigate to="/login" replace />
+  // simpan tujuan (mis. tautan dari label QR) agar kembali ke sana setelah login
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (profile && !profile.organization_id) return <NoOrgPage />
   return <AppLayout />
 }

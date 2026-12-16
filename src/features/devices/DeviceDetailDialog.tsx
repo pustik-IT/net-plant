@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { MapPin } from 'lucide-react'
+import { MapPin, QrCode } from 'lucide-react'
 import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Tabs } from '@/components/ui/misc'
@@ -9,6 +9,7 @@ import { DeviceForm } from './DeviceForm'
 import { RadioEditor } from './RadioEditor'
 import { DevicePhoto } from './DevicePhoto'
 import { PortsTab } from './PortsTab'
+import { LabelsDialog } from '@/features/labels/LabelsDialog'
 import { useModelMap } from '@/features/coverage/useCoverage'
 
 type Tab = 'detail' | 'radio' | 'port' | 'foto' | 'riwayat'
@@ -50,6 +51,7 @@ function DeviceHistory({ deviceId }: { deviceId: string }) {
 export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRelations | null; onClose: () => void }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('detail')
+  const [labelOpen, setLabelOpen] = useState(false)
   const models = useModelMap()
   if (!device) return null
   const isAp = device.type === 'access_point'
@@ -67,17 +69,21 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
             { value: 'riwayat', label: 'Riwayat' },
           ]}
         />
-        {device.floor_id && (
-          <Button size="sm" variant="outline" onClick={() => navigate(`/floors/${device.floor_id}?highlight=${device.id}`)}>
-            <MapPin /> Lihat di denah
-          </Button>
-        )}
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setLabelOpen(true)}><QrCode /> Label QR</Button>
+          {device.floor_id && (
+            <Button size="sm" variant="outline" onClick={() => navigate(`/floors/${device.floor_id}?highlight=${device.id}`)}>
+              <MapPin /> Lihat di denah
+            </Button>
+          )}
+        </div>
       </div>
       {tab === 'detail' && <DeviceForm device={device} onSaved={onClose} />}
       {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} model={models.get(device.ap_model_id ?? '')} />}
       {tab === 'port' && <PortsTab device={device} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {tab === 'riwayat' && <DeviceHistory deviceId={device.id} />}
+      {labelOpen && <LabelsDialog onClose={() => setLabelOpen(false)} deviceIds={[device.id]} />}
     </Dialog>
   )
 }

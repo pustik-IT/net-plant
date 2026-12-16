@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { MailCheck, Wifi } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -14,6 +14,7 @@ type Notice = { tone: 'info' | 'error'; text: string; canResend?: boolean }
 
 export default function LoginPage() {
   const { session } = useAuth()
+  const location = useLocation()
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,7 +24,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
 
-  if (session) return <Navigate to="/" replace />
+  if (session) {
+    const from = (location.state as { from?: string } | null)?.from
+    return <Navigate to={from && from.startsWith('/') && !from.startsWith('//') ? from : '/'} replace />
+  }
 
   const redirectTo = window.location.origin + import.meta.env.BASE_URL
 

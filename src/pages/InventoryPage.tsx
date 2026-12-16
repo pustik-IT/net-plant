@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MapPin, Plus, Search, Server, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MapPin, Plus, QrCode, Search, Server, Trash2, Upload } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { EmptyState, PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { useBuildings, useDeleteDevice, useDevices, useFloors, type DeviceWithRe
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { DeviceDetailDialog } from '@/features/devices/DeviceDetailDialog'
 import { ImportDialog } from '@/features/devices/ImportDialog'
+import { LabelsDialog } from '@/features/labels/LabelsDialog'
 import { DEVICE_TYPE_COLOR, DEVICE_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { exportInventoryCsv, exportInventoryXlsx } from '@/lib/exporters'
 import { Constants } from '@/types/database.types'
@@ -50,6 +51,7 @@ export default function InventoryPage() {
   const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [labelsOpen, setLabelsOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   // Tautan langsung /inventory?device=<id> (dari dashboard, label QR, dll.)
   const detailId = params.get('device')
@@ -119,6 +121,7 @@ export default function InventoryPage() {
         description={`${devices.data?.length ?? 0} perangkat terdaftar`}
         actions={
           <>
+            <Button variant="outline" onClick={() => setLabelsOpen(true)} disabled={!filtered.length}><QrCode /> Label QR</Button>
             <Button variant="outline" onClick={() => exportInventoryCsv(filtered)} disabled={!filtered.length}><Download /> CSV</Button>
             <Button variant="outline" onClick={() => exportInventoryXlsx(filtered).catch((e) => toast.error(errorMessage(e)))} disabled={!filtered.length}>
               <FileSpreadsheet /> Excel
@@ -241,6 +244,7 @@ export default function InventoryPage() {
       )}
       {importing && <ImportDialog open onClose={() => setImporting(false)} />}
       <DeviceDetailDialog device={detail} onClose={() => setDetailId(null)} />
+      {labelsOpen && <LabelsDialog onClose={() => setLabelsOpen(false)} deviceIds={filtered.map((d) => d.id)} />}
       <ConfirmDialog
         open={!!deleting}
         onClose={() => setDeleting(null)}
