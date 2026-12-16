@@ -205,6 +205,20 @@ Catatan penting:
 - `change_logs` diisi trigger audit untuk gedung, lantai, perangkat, radio, dan kabel.
 - Storage bucket privat `floorplans` dan `device-photos` memakai path `<organization_id>/…`.
 
+
+Tabel tambahan (semuanya berisolasi per organisasi lewat RLS):
+
+| Tabel | Isi |
+|---|---|
+| `ap_models`, `network_models` | Katalog model AP (spesifikasi radio, daya) dan switch/router (port, PoE budget) |
+| `device_ports` | Port per perangkat (RJ45/SFP, PoE, mode VLAN access/trunk); dirujuk `cables.from_port_id/to_port_id` |
+| `walls` | Dinding per lantai (polyline + material) untuk redaman di heatmap |
+| `vlans`, `ssids` | Subnet/gateway/DHCP per VLAN, SSID per VLAN & band |
+| `wifi_scans`, `wifi_scan_results` | Hasil scan WiFi Analyzer dan titik site survey (`pos_x/pos_y`) |
+| `maintenance_logs` | Riwayat & jadwal perawatan; upgrade firmware memperbarui `devices.firmware` |
+| `agent_tokens`, `device_monitor`, `device_status_events` | Token agen pemantau (hanya hash), status online/offline terakhir, riwayat perubahan status |
+| `price_items` | Daftar harga satuan untuk estimasi biaya + item jasa manual |
+
 ## Struktur folder
 
 ```
@@ -242,6 +256,8 @@ npx supabase gen types typescript --project-id <project-ref> > src/types/databas
 
 - Jangan commit `.env`. Hanya *publishable/anon key* yang dipakai di frontend. **Service role key tidak boleh** dipakai di aplikasi ini.
 - Semua otorisasi ditegakkan di database (RLS + trigger penjaga role), bukan hanya di UI.
+- Aktifkan **Leaked password protection** di Supabase Dashboard → Authentication → Providers/Password agar kata sandi yang pernah bocor ditolak.
+- `npm audit` melaporkan 4 temuan *moderate* dari `write-excel-file → archiver-node → minimatch`. Kode itu hanya dipakai oleh versi Node.js pustaka tersebut; aplikasi memakai versi browser (`fflate`) dan modul rentan tidak ikut di bundel. Saran `npm audit fix --force` (turun ke versi lama) sengaja tidak diterapkan.
 
 ## Kontribusi
 
