@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useDeleteRadio, useSaveRadio, type Radio } from '@/features/api'
+import { useDeleteRadio, useSaveRadio, type ApModel, type Radio } from '@/features/api'
+import { modelGain, modelMaxTx, DEFAULT_GAIN } from '@/lib/coverage'
 import { CHANNELS, WIDTHS, channelColor, type Band } from '@/lib/channel-utils'
 import { parseSsids, radioSchema, type RadioFormInput, type RadioFormValues } from '@/lib/validators'
 import { errorMessage } from '@/lib/utils'
 
-function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radio; onDone: () => void }) {
+function RadioForm({ deviceId, radio, model, onDone }: { deviceId: string; radio?: Radio; model?: ApModel; onDone: () => void }) {
   const save = useSaveRadio()
   const { register, handleSubmit, watch, setValue, formState } = useForm<RadioFormInput, unknown, RadioFormValues>({
     resolver: zodResolver(radioSchema),
@@ -21,11 +22,18 @@ function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radi
       channel: radio?.channel ?? 36,
       channel_width: radio?.channel_width ?? 20,
       tx_power_dbm: radio?.tx_power_dbm ?? '',
+      antenna_gain_dbi: radio?.antenna_gain_dbi ?? '',
       ssid_text: radio?.ssid_list.join(', ') ?? '',
       max_clients: radio?.max_clients ?? '',
     },
   })
   const band = watch('band') as Band
+  const maxTx = modelMaxTx(model, band)
+  const catalogGain = modelGain(model, band)
+  const txVal = watch('tx_power_dbm')
+  const gainVal = watch('antenna_gain_dbi')
+  const tx = txVal === '' || txVal == null ? maxTx : Number(txVal)
+  const gain = gainVal === '' || gainVal == null ? catalogGain ?? DEFAULT_GAIN : Number(gainVal)
 
   async function onSubmit(v: RadioFormValues) {
     try {
@@ -36,6 +44,7 @@ function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radi
         channel: v.channel,
         channel_width: v.channel_width,
         tx_power_dbm: v.tx_power_dbm,
+        antenna_gain_dbi: v.antenna_gain_dbi,
         max_clients: v.max_clients,
         ssid_list: parseSsids(v.ssid_text),
       })
@@ -73,9 +82,16 @@ function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radi
           {WIDTHS[band].map((w) => <option key={w} value={w}>{w}</option>)}
         </Select>
       </Field>
-      <Field label="TX power (dBm)" error={e.tx_power_dbm?.message}>
-        <Input type="number" step="0.5" {...register('tx_power_dbm')} />
+      <Field label={`TX power (dBm)${maxTx != null ? ` · maks ${maxTx}` : ''}`} error={e.tx_power_dbm?.message}>
+        <Input type="number" step="0.5" placeholder={maxTx != null ? String(maxTx) : ''} {...register('tx_power_dbm')} />
       </Field>
+      <Field label="Gain antena (dBi)" error={e.antenna_gain_dbi?.message}>
+        <Input type="number" step="0.1" placeholder={catalogGain != null ? `${catalogGain} (katalog)` : `${DEFAULT_GAIN} (default)`} {...register('antenna_gain_dbi')} />
+      </Field>
+      <div className="flex flex-col justify-end text-xs text-muted-foreground">
+        <span>EIRP ≈ <b className="text-foreground">{tx != null ? (tx + gain).toFixed(1) : '?'} dBm</b></span>
+        {maxTx != null && tx != null && tx > maxTx && <span className="text-destructive">Melebihi TX maks model ({maxTx} dBm)</span>}
+      </div>
       <Field label="SSID (pisahkan dengan koma)" className="col-span-2">
         <Textarea rows={2} className="min-h-0" {...register('ssid_text')} />
       </Field>
@@ -90,7 +106,7 @@ function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radi
   )
 }
 
-export function RadioEditor({ deviceId, radios, conflicted }: { deviceId: string; radios: Radio[]; conflicted?: Set<string> }) {
+export function RadioEditor({ deviceId, radios, conflicted, model }: { deviceId: string; radios: Radio[]; conflicted?: Set<string>; model?: ApModel }) {
   const { canWrite } = useAuth()
   const del = useDeleteRadio()
   const [editing, setEditing] = useState<string | 'new' | null>(null)
@@ -101,7 +117,7 @@ export function RadioEditor({ deviceId, radios, conflicted }: { deviceId: string
       {sorted.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">Belum ada data radio/channel.</p>}
       {sorted.map((r) =>
         editing === r.id ? (
-          <RadioForm key={r.id} deviceId={deviceId} radio={r} onDone={() => setEditing(null)} />
+          <RadioForm key={r.id} deviceId={deviceId} radio={r} model={model} onDone={() => setEditing(null)} />
         ) : (
           <div key={r.id} className="flex items-start gap-3 rounded-lg border p-3">
             <div className="flex size-10 shrink-0 flex-col items-center justify-center rounded-md text-white" style={{ background: channelColor(r.band, r.channel) }}>
@@ -113,6 +129,7 @@ export function RadioEditor({ deviceId, radios, conflicted }: { deviceId: string
                 <span className="font-medium">{r.band}</span>
                 <span className="text-muted-foreground">· {r.channel_width} MHz</span>
                 {r.tx_power_dbm != null && <span className="text-muted-foreground">· {r.tx_power_dbm} dBm</span>}
+                {r.antenna_gain_dbi != null && <span className="text-muted-foreground">· {r.antenna_gain_dbi} dBi</span>}
                 {conflicted?.has(r.id) && <Badge tone="red">Bentrok</Badge>}
               </div>
               <p className="truncate text-xs text-muted-foreground">
@@ -144,7 +161,7 @@ export function RadioEditor({ deviceId, radios, conflicted }: { deviceId: string
           </div>
         ),
       )}
-      {editing === 'new' && <RadioForm deviceId={deviceId} onDone={() => setEditing(null)} />}
+      {editing === 'new' && <RadioForm deviceId={deviceId} model={model} onDone={() => setEditing(null)} />}
       {canWrite && editing !== 'new' && (
         <Button size="sm" variant="outline" onClick={() => setEditing('new')} className="self-start">
           <Plus /> Tambah radio

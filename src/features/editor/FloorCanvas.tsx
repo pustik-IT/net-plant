@@ -9,6 +9,9 @@ import { CABLE_COLOR, DEVICE_TYPE_COLOR, DEVICE_TYPE_SHORT, STATUS_COLOR } from 
 import type { Cable, DeviceWithRelations, Floor, Room } from '@/features/api'
 import type { FloorActions } from './actions'
 import type { Enums } from '@/types/database.types'
+import type { ApModel } from '@/features/api'
+import { SIGNAL_LEVELS, rssiAt, type CoverageResult, type Environment } from '@/lib/coverage'
+import { coverageFor } from '@/features/coverage/useCoverage'
 
 export type FloorCanvasHandle = {
   fit: () => void
@@ -31,6 +34,10 @@ type Props = {
   onCableDrawn: (draft: { path: Point[]; from: string | null; to: string | null }) => void
   onRoomDrawn: (polygon: Point[]) => void
   onCalibrate: (pxDistance: number) => void
+  /** Band yang dipakai untuk coverage (mengikuti mode warna bila mode warna = band) */
+  coverageBand: Band
+  environment: Environment
+  modelMap: Map<string, ApModel>
 }
 
 const ICON_R = 13
@@ -159,6 +166,20 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   )
 
   const placed = useMemo(() => devices.filter((d) => d.pos_x != null && d.pos_y != null), [devices])
+  const coverages = useMemo(
+    () =>
+      placed
+        .filter((d) => d.type === 'access_point' && d.status !== 'inactive' && d.status !== 'broken')
+        .map((d) => ({
+          id: d.id,
+          device: d,
+          x: Number(d.pos_x),
+          y: Number(d.pos_y),
+          cov: coverageFor(d, props.modelMap.get(d.ap_model_id ?? ''), props.coverageBand, props.environment),
+        }))
+        .filter((c): c is { id: string; device: DeviceWithRelations; x: number; y: number; cov: CoverageResult } => c.cov !== null),
+    [placed, props.modelMap, props.coverageBand, props.environment],
+  )
 
   // ---------- Event kanvas ----------
   function handleWheel(e: Konva.KonvaEventObject<WheelEvent>) {
@@ -401,24 +422,53 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
 
         {/* Coverage AP */}
         {layers.coverage && (
-          <Layer listening={false}>
-            {placed
-              .filter((d) => d.type === 'access_point')
-              .map((d) => {
-                const color = colorMode === 'status' ? '#0d9488' : deviceColor(d)
-                return (
-                  <Circle
-                    key={d.id}
-                    x={Number(d.pos_x)}
-                    y={Number(d.pos_y)}
-                    radius={Number(d.coverage_radius_m) * scalePx}
-                    fill={color}
-                    opacity={0.1}
-                    stroke={color}
-                    strokeWidth={1 * inv}
-                  />
-                )
-              })}
+          <Layer listening={false} clipX={0} clipY={0} clipWidth={W} clipHeight={H}>
+            {colorMode === 'status' ? (
+              <>
+                {/* Heatmap: tiap sel diwarnai sesuai sinyal terkuat dari AP mana pun */}
+                <Shape
+                  perfectDrawEnabled={false}
+                  sceneFunc={(ctx) => {
+                    const sources = coverages.flatMap((c) =>
+                      c.cov.mode === 'auto' ? [{ x: c.x, y: c.y, eirp: c.cov.budget.eirpDbm, f: c.cov.budget.frequencyMHz, N: c.cov.N }] : [],
+                    )
+                    if (!sources.length) return
+                    const cell = Math.max(scalePx * 0.25, W / 320, H / 320)
+                    for (let cx = 0; cx < W; cx += cell) {
+                      for (let cy = 0; cy < H; cy += cell) {
+                        const px = cx + cell / 2
+                        const py = cy + cell / 2
+                        let best = -Infinity
+                        for (const s of sources) {
+                          const r = rssiAt(s.eirp, s.f, Math.hypot(px - s.x, py - s.y) / scalePx, s.N)
+                          if (r > best) best = r
+                        }
+                        const level = SIGNAL_LEVELS.find((l) => best >= l.rssi)
+                        if (!level) continue
+                        ctx.fillStyle = level.color
+                        ctx.globalAlpha = 0.28
+                        ctx.fillRect(cx, cy, cell + 0.5, cell + 0.5)
+                      }
+                    }
+                    ctx.globalAlpha = 1
+                  }}
+                />
+                {coverages.map((c) =>
+                  c.cov.mode === 'auto' ? (
+                    <Circle key={c.id} x={c.x} y={c.y} radius={c.cov.rings.good * scalePx} stroke="#a16207" strokeWidth={1 * inv} dash={[5 * inv, 4 * inv]} opacity={0.55} />
+                  ) : (
+                    <Circle key={c.id} x={c.x} y={c.y} radius={c.cov.radiusM * scalePx} fill="#0d9488" opacity={0.15} stroke="#0d9488" strokeWidth={1 * inv} dash={[6 * inv, 4 * inv]} />
+                  ),
+                )}
+              </>
+            ) : (
+              /* Mode warna per channel: area sinyal baik diwarnai channel agar tumpang tindih terlihat */
+              coverages.map((c) => {
+                const color = deviceColor(c.device)
+                const r = c.cov.mode === 'auto' ? c.cov.rings.good : c.cov.radiusM
+                return <Circle key={c.id} x={c.x} y={c.y} radius={r * scalePx} fill={color} opacity={0.18} stroke={color} strokeWidth={1.5 * inv} />
+              })
+            )}
           </Layer>
         )}
 

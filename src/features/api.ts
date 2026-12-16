@@ -306,3 +306,36 @@ export function useAllRooms() {
     queryFn: async () => unwrap(await supabase.from('rooms').select('id, name, floor_id').order('name')),
   })
 }
+
+// ---------------- Katalog model AP ----------------
+export type ApModel = Tables<'ap_models'>
+
+export function useApModels() {
+  return useQuery({
+    queryKey: ['ap_models'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => unwrap(await supabase.from('ap_models').select('*').order('brand').order('model')),
+  })
+}
+
+export function useSaveApModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'ap_models'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('ap_models').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('ap_models').insert(values).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ap_models'] }),
+  })
+}
+
+export function useDeleteApModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('ap_models').delete().eq('id', id).select()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ap_models'] })
+      qc.invalidateQueries({ queryKey: keys.devices })
+    },
+  })
+}

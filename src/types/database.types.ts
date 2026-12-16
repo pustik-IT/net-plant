@@ -8,8 +8,70 @@ export type Database = {
   }
   public: {
     Tables: {
+      ap_models: {
+        Row: {
+          brand: string
+          coverage_area_m2: number | null
+          created_at: string
+          datasheet_url: string | null
+          gain_24: number | null
+          gain_5: number | null
+          gain_6: number | null
+          id: string
+          max_clients: number | null
+          max_tx_24: number | null
+          max_tx_5: number | null
+          max_tx_6: number | null
+          model: string
+          notes: string | null
+          organization_id: string | null
+          updated_at: string
+          wifi_standard: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          brand: string
+          coverage_area_m2?: number | null
+          created_at?: string
+          datasheet_url?: string | null
+          gain_24?: number | null
+          gain_5?: number | null
+          gain_6?: number | null
+          id?: string
+          max_clients?: number | null
+          max_tx_24?: number | null
+          max_tx_5?: number | null
+          max_tx_6?: number | null
+          model: string
+          notes?: string | null
+          organization_id?: string | null
+          updated_at?: string
+          wifi_standard?: string | null
+        }
+        Update: {
+          brand?: string
+          coverage_area_m2?: number | null
+          created_at?: string
+          datasheet_url?: string | null
+          gain_24?: number | null
+          gain_5?: number | null
+          gain_6?: number | null
+          id?: string
+          max_clients?: number | null
+          max_tx_24?: number | null
+          max_tx_5?: number | null
+          max_tx_6?: number | null
+          model?: string
+          notes?: string | null
+          organization_id?: string | null
+          updated_at?: string
+          wifi_standard?: string | null
+        }
+        Relationships: []
+      }
       ap_radios: {
         Row: {
+          antenna_gain_dbi: number | null
           band: Database['public']['Enums']['wifi_band']
           channel: number
           channel_width: number
@@ -24,6 +86,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          antenna_gain_dbi?: number | null
           band: Database['public']['Enums']['wifi_band']
           channel: number
           channel_width?: number
@@ -37,6 +100,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          antenna_gain_dbi?: number | null
           band?: Database['public']['Enums']['wifi_band']
           channel?: number
           channel_width?: number
@@ -192,7 +256,9 @@ export type Database = {
       }
       devices: {
         Row: {
+          ap_model_id: string | null
           brand: string | null
+          coverage_mode: Database['public']['Enums']['coverage_mode']
           coverage_radius_m: number
           created_at: string
           firmware: string | null
@@ -217,7 +283,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ap_model_id?: string | null
           brand?: string | null
+          coverage_mode?: Database['public']['Enums']['coverage_mode']
           coverage_radius_m?: number
           created_at?: string
           firmware?: string | null
@@ -241,7 +309,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          ap_model_id?: string | null
           brand?: string | null
+          coverage_mode?: Database['public']['Enums']['coverage_mode']
           coverage_radius_m?: number
           created_at?: string
           firmware?: string | null
@@ -285,6 +355,7 @@ export type Database = {
         Row: {
           building_id: string
           created_at: string
+          environment: Database['public']['Enums']['floor_environment']
           floorplan_path: string | null
           height_m: number
           id: string
@@ -299,6 +370,7 @@ export type Database = {
         Insert: {
           building_id: string
           created_at?: string
+          environment?: Database['public']['Enums']['floor_environment']
           floorplan_path?: string | null
           height_m?: number
           id?: string
@@ -312,6 +384,7 @@ export type Database = {
         Update: {
           building_id?: string
           created_at?: string
+          environment?: Database['public']['Enums']['floor_environment']
           floorplan_path?: string | null
           height_m?: number
           id?: string
@@ -437,6 +510,8 @@ export type Database = {
     }
     Enums: {
       cable_type: 'Cat5e' | 'Cat6' | 'Cat6A' | 'Fiber SM' | 'Fiber MM'
+      coverage_mode: 'auto' | 'manual'
+      floor_environment: 'open' | 'office' | 'dense'
       device_status: 'active' | 'inactive' | 'maintenance' | 'broken'
       device_type: 'access_point' | 'switch' | 'router' | 'rack' | 'patch_panel' | 'lan_port' | 'other'
       mount_type: 'ceiling' | 'wall' | 'rack' | 'desk'
@@ -458,6 +533,8 @@ export const Constants = {
   public: {
     Enums: {
       cable_type: ['Cat5e', 'Cat6', 'Cat6A', 'Fiber SM', 'Fiber MM'],
+      coverage_mode: ['auto', 'manual'],
+      floor_environment: ['open', 'office', 'dense'],
       device_status: ['active', 'inactive', 'maintenance', 'broken'],
       device_type: ['access_point', 'switch', 'router', 'rack', 'patch_panel', 'lan_port', 'other'],
       mount_type: ['ceiling', 'wall', 'rack', 'desk'],

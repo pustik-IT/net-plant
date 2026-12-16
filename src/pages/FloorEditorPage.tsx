@@ -22,6 +22,9 @@ import { downloadDataUrl, exportFloorPdf, slug } from '@/lib/exporters'
 import { cn, errorMessage } from '@/lib/utils'
 import type { Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
+import { ENVIRONMENTS, SIGNAL_LEVELS, type Environment } from '@/lib/coverage'
+import { useModelMap } from '@/features/coverage/useCoverage'
+import { useCoverageSettings } from '@/stores/coverage'
 
 const TOOLS: { tool: Tool; label: string; icon: typeof Hand; key: string; write?: boolean }[] = [
   { tool: 'select', label: 'Pilih / geser', icon: MousePointer2, key: 'V' },
@@ -60,6 +63,8 @@ export default function FloorEditorPage() {
   const [calibratePx, setCalibratePx] = useState<number | null>(null)
   const [showPalette, setShowPalette] = useState(true)
   const saving = useSavingState()
+  const modelMap = useModelMap()
+  const { band: covBand, setBand: setCovBand } = useCoverageSettings()
 
   const ed = useEditor()
   const { tool, setTool, selection, select, layers, toggleLayer, snap, setSnap, gridM, setGridM, colorMode, setColorMode,
@@ -161,6 +166,17 @@ export default function FloorEditorPage() {
     const url = canvasRef.current?.exportDataURL(2)
     if (!url) return
     exportFloorPdf({ buildingName: floor!.buildings?.name ?? 'Gedung', floor: floor!, imageDataUrl: url, devices, cables })
+  }
+
+  const coverageBand: Band = colorMode === 'status' ? covBand : (colorMode as Band)
+  const environment = floor.environment as Environment
+  async function setEnvironment(env: Environment) {
+    try {
+      await saveFloor.mutateAsync({ id: floor!.id, environment: env })
+      toast.success(`Lingkungan lantai: ${ENVIRONMENTS[env].label}`)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
   }
 
   const usedChannels =
@@ -285,6 +301,44 @@ export default function FloorEditorPage() {
               ))}
             </section>
             <section className="mb-5">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Coverage sinyal</h4>
+              <div className="flex flex-col gap-2 text-xs">
+                <label className="flex flex-col gap-1">
+                  <span className="text-muted-foreground">Lingkungan lantai</span>
+                  <Select
+                    className="h-8 text-xs"
+                    value={environment}
+                    disabled={!canWrite || saveFloor.isPending}
+                    onChange={(e) => setEnvironment(e.target.value as Environment)}
+                    title={ENVIRONMENTS[environment].description}
+                  >
+                    {(Object.keys(ENVIRONMENTS) as Environment[]).map((k) => (
+                      <option key={k} value={k}>{ENVIRONMENTS[k].label} — {ENVIRONMENTS[k].description}</option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-muted-foreground">Band</span>
+                  <Select className="h-8 text-xs" value={coverageBand} disabled={colorMode !== 'status'} onChange={(e) => setCovBand(e.target.value as Band)}>
+                    <option value="2.4GHz">2.4 GHz</option>
+                    <option value="5GHz">5 GHz</option>
+                    <option value="6GHz">6 GHz</option>
+                  </Select>
+                  {colorMode !== 'status' && <span className="text-muted-foreground">Mengikuti mode warna channel</span>}
+                </label>
+                {!layers.coverage && (
+                  <button className="self-start text-primary hover:underline" onClick={() => toggleLayer('coverage')}>Tampilkan coverage</button>
+                )}
+                <div className="space-y-1 pt-1">
+                  {SIGNAL_LEVELS.map((l) => (
+                    <div key={l.key} className="flex items-center gap-2">
+                      <span className="size-3 rounded-full border" style={{ background: l.color, opacity: 0.6, borderColor: l.color }} /> {l.label}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+            <section className="mb-5">
               <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ringkasan</h4>
               <dl className="grid grid-cols-2 gap-y-1 text-xs">
                 <dt className="text-muted-foreground">Perangkat</dt><dd className="text-right">{devices.length}</dd>
@@ -340,13 +394,16 @@ export default function FloorEditorPage() {
             onCableDrawn={setCableDraft}
             onRoomDrawn={setRoomDraft}
             onCalibrate={setCalibratePx}
+            coverageBand={coverageBand}
+            environment={environment}
+            modelMap={modelMap}
           />
         </div>
 
         {/* Panel kanan */}
         {(selDevice || selCable || selRoom) && (
           <aside className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-card shadow-xl md:static md:w-96 md:shadow-none">
-            {selDevice && <DevicePanel device={selDevice} actions={actions} conflictedRadioIds={conflictRadioIds} onClose={() => select(null)} />}
+            {selDevice && <DevicePanel device={selDevice} actions={actions} conflictedRadioIds={conflictRadioIds} environment={environment} onClose={() => select(null)} />}
             {selCable && <CablePanel cable={selCable} devices={devices} actions={actions} onClose={() => select(null)} />}
             {selRoom && <RoomPanel room={selRoom} actions={actions} onClose={() => select(null)} />}
           </aside>

@@ -11,6 +11,9 @@ import { useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type R
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { RadioEditor } from '@/features/devices/RadioEditor'
 import { DevicePhoto } from '@/features/devices/DevicePhoto'
+import { CoverageInfo } from '@/features/coverage/CoverageInfo'
+import { useModelMap } from '@/features/coverage/useCoverage'
+import type { Environment } from '@/lib/coverage'
 import { CABLE_COLOR, DEVICE_TYPE_LABEL, ROOM_TYPE_COLOR, ROOM_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { pxToMeters, polylineLength, type Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
@@ -35,10 +38,11 @@ function PanelShell({ title, subtitle, onClose, children }: { title: string; sub
 }
 
 // ---------------- Perangkat ----------------
-export function DevicePanel({ device, actions, conflictedRadioIds, onClose }: { device: DeviceWithRelations; actions: FloorActions; conflictedRadioIds: Set<string>; onClose: () => void }) {
+export function DevicePanel({ device, actions, conflictedRadioIds, environment, onClose }: { device: DeviceWithRelations; actions: FloorActions; conflictedRadioIds: Set<string>; environment: Environment; onClose: () => void }) {
   const { canWrite, isAdmin } = useAuth()
   const isAp = device.type === 'access_point'
-  const [tab, setTab] = useState<'detail' | 'radio' | 'foto'>(isAp ? 'radio' : 'detail')
+  const [tab, setTab] = useState<'detail' | 'radio' | 'coverage' | 'foto'>(isAp ? 'radio' : 'detail')
+  const model = useModelMap().get(device.ap_model_id ?? '')
   useEffect(() => setTab(device.type === 'access_point' ? 'radio' : 'detail'), [device.id, device.type])
 
   return (
@@ -58,14 +62,15 @@ export function DevicePanel({ device, actions, conflictedRadioIds, onClose }: { 
           value={tab}
           onChange={setTab}
           items={[
-            ...(isAp ? [{ value: 'radio' as const, label: 'Channel' }] : []),
+            ...(isAp ? [{ value: 'radio' as const, label: 'Channel' }, { value: 'coverage' as const, label: 'Coverage' }] : []),
             { value: 'detail' as const, label: 'Detail' },
             { value: 'foto' as const, label: 'Foto' },
           ]}
         />
       </div>
       {tab === 'detail' && <DeviceForm device={device} compact />}
-      {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} conflicted={conflictedRadioIds} />}
+      {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} conflicted={conflictedRadioIds} model={model} />}
+      {tab === 'coverage' && <CoverageInfo device={device} model={model} environment={environment} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {canWrite && (
         <div className="mt-6 flex flex-wrap gap-2 border-t pt-4">

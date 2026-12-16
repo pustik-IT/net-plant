@@ -73,3 +73,9 @@ insert into public.cables (floor_id, from_device_id, to_device_id, cable_type, p
    '[{"x":200,"y":140},{"x":200,"y":60}]', 'port1', 'eth0', 'L2-01', '#2563eb'),
   ('00000000-0000-4000-c000-000000000002', '00000000-0000-4000-e000-000000000002', '00000000-0000-4000-e000-000000000022', 'Cat6',
    '[{"x":200,"y":140},{"x":200,"y":270},{"x":590,"y":270},{"x":590,"y":140}]', 'port2', 'eth0', 'L2-02', '#2563eb');
+
+-- Hubungkan AP contoh ke katalog model bawaan (dibuat oleh migrasi ap_models_coverage)
+update public.devices d set ap_model_id = m.id
+from public.ap_models m
+where d.type = 'access_point' and d.ap_model_id is null and m.organization_id is null
+  and lower(d.brand) = lower(m.brand) and lower(d.model) = lower(m.model);

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useFloors, useRooms, useSaveDevice, type Device } from '@/features/api'
+import { useApModels, useFloors, useRooms, useSaveDevice, type Device } from '@/features/api'
 import { deviceSchema, type DeviceFormInput, type DeviceFormValues } from '@/lib/validators'
 import { DEVICE_TYPE_LABEL, MOUNT_LABEL, STATUS_LABEL } from '@/lib/constants'
 import { Constants, type TablesUpdate } from '@/types/database.types'
@@ -35,6 +35,8 @@ function toFormValues(d?: Partial<Device> | null): DeviceFormInput {
     mount: d?.mount ?? null,
     install_date: d?.install_date ?? '',
     coverage_radius_m: d?.coverage_radius_m ?? 12,
+    coverage_mode: d?.coverage_mode ?? 'auto',
+    ap_model_id: d?.ap_model_id ?? '',
     notes: d?.notes ?? '',
   }
 }
@@ -43,6 +45,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
   const { canWrite } = useAuth()
   const save = useSaveDevice()
   const floors = useFloors()
+  const models = useApModels()
   const form = useForm<DeviceFormInput, unknown, DeviceFormValues>({
     resolver: zodResolver(deviceSchema),
     defaultValues: toFormValues({ ...defaults, ...device } as Device),
@@ -50,6 +53,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
   const { register, handleSubmit, watch, reset, setValue, formState } = form
   const floorId = watch('floor_id') || ''
   const type = watch('type')
+  const coverageMode = watch('coverage_mode')
   const rooms = useRooms(floorId)
 
   useEffect(() => {
@@ -64,6 +68,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
         mount: values.mount || null,
         floor_id: values.floor_id || null,
         room_id: values.room_id || null,
+        ap_model_id: values.type === 'access_point' ? values.ap_model_id || null : null,
       }
       if (!device && defaults) {
         payload.pos_x = defaults.pos_x ?? null
@@ -112,6 +117,28 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
             {rooms.data?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </Select>
         </Field>
+        {type === 'access_point' && (
+          <Field label="Model AP (katalog spesifikasi)" className={compact ? '' : 'sm:col-span-2'}>
+            <Select
+              {...register('ap_model_id', {
+                onChange: (e) => {
+                  const m = models.data?.find((x) => x.id === e.target.value)
+                  if (m) {
+                    setValue('brand', m.brand)
+                    setValue('model', m.model)
+                  }
+                },
+              })}
+            >
+              <option value="">— Tidak dari katalog (pakai nilai default) —</option>
+              {models.data?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.brand} {m.model}{m.wifi_standard ? ` · ${m.wifi_standard}` : ''}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Merek">
           <Input {...register('brand')} placeholder="Ubiquiti" />
         </Field>
@@ -140,7 +167,15 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
           <Input type="date" {...register('install_date')} />
         </Field>
         {type === 'access_point' && (
-          <Field label="Radius coverage (m)" error={e.coverage_radius_m?.message}>
+          <Field label="Coverage di denah">
+            <Select {...register('coverage_mode')}>
+              <option value="auto">Otomatis dari spesifikasi radio</option>
+              <option value="manual">Manual (radius tetap)</option>
+            </Select>
+          </Field>
+        )}
+        {type === 'access_point' && coverageMode === 'manual' && (
+          <Field label="Radius coverage manual (m)" error={e.coverage_radius_m?.message}>
             <Input type="number" step="0.5" {...register('coverage_radius_m')} />
           </Field>
         )}

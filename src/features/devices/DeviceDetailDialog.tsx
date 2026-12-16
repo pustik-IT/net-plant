@@ -8,6 +8,7 @@ import { useChangeLogs, type DeviceWithRelations } from '@/features/api'
 import { DeviceForm } from './DeviceForm'
 import { RadioEditor } from './RadioEditor'
 import { DevicePhoto } from './DevicePhoto'
+import { useModelMap } from '@/features/coverage/useCoverage'
 
 type Tab = 'detail' | 'radio' | 'foto' | 'riwayat'
 
@@ -48,6 +49,7 @@ function DeviceHistory({ deviceId }: { deviceId: string }) {
 export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRelations | null; onClose: () => void }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('detail')
+  const models = useModelMap()
   if (!device) return null
   const isAp = device.type === 'access_point'
   return (
@@ -70,7 +72,7 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
         )}
       </div>
       {tab === 'detail' && <DeviceForm device={device} onSaved={onClose} />}
-      {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} />}
+      {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} model={models.get(device.ap_model_id ?? '')} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {tab === 'riwayat' && <DeviceHistory deviceId={device.id} />}
     </Dialog>

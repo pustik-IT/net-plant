@@ -59,6 +59,8 @@ export const deviceSchema = z.object({
   mount: z.enum(['ceiling', 'wall', 'rack', 'desk']).nullable().optional(),
   install_date: optionalText,
   coverage_radius_m: z.coerce.number().positive('Harus > 0').max(200),
+  coverage_mode: z.enum(['auto', 'manual']).default('auto'),
+  ap_model_id: optionalText,
   notes: optionalText,
 })
 export type DeviceFormInput = z.input<typeof deviceSchema>
@@ -70,6 +72,7 @@ export const radioSchema = z
     channel: z.coerce.number().int(),
     channel_width: z.coerce.number().int(),
     tx_power_dbm: z.union([z.literal(''), z.coerce.number().min(0).max(36)]).transform((v) => (v === '' ? null : v)),
+    antenna_gain_dbi: z.union([z.literal(''), z.coerce.number().min(-5).max(20)]).default('').transform((v) => (v === '' ? null : v)),
     ssid_text: z.string().default(''),
     max_clients: z.union([z.literal(''), z.coerce.number().int().positive()]).transform((v) => (v === '' ? null : v)),
   })

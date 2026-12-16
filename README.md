@@ -22,6 +22,7 @@ Dibangun dengan React + TypeScript + Konva, dengan backend Supabase (Postgres, A
   - Undo/redo, autosave dengan indikator "tersimpan", dan sinkronisasi realtime antar teknisi.
   - Ekspor **PNG** dan **PDF** (denah, legenda, daftar perangkat, daftar kabel).
   - Shortcut: `V` pilih, `C` kabel, `R` ruangan, `M` ukur, `K` kalibrasi, `A` tambah AP, `0` fit, `Esc` batal, `Del` lepas/hapus, `Ctrl+Z`/`Ctrl+Y`.
+- **Coverage sinyal dari spesifikasi AP**: katalog model AP (TX maksimum & gain antena per band, diisi dari datasheet vendor; bisa ditambah atau disalin per organisasi). Radius dihitung otomatis dari TX radio + gain antena (EIRP), band/channel, dan lingkungan lantai (terbuka/kantor/padat) memakai model redaman indoor ITU-R P.1238. Hasilnya tampil sebagai heatmap sinyal kuat (≥ −60 dBm), baik (≥ −67 dBm), dan batas (≥ −75 dBm). Mode radius manual tetap tersedia per AP.
 - **Inventaris**: filter (gedung, lantai, tipe, status, merek), pencarian (nama/MAC/IP/serial), sorting, dan pagination. Validasi MAC & IP serta cek duplikat. Foto perangkat, riwayat perubahan, dan tombol "Lihat di denah".
 - **Data channel AP**: banyak radio per AP (2.4/5/6 GHz), channel, lebar channel, TX power, SSID, dan maksimum klien. Validasi channel dilakukan di frontend **dan** database.
 - **Channel Planner**: tabel channel per AP, deteksi bentrok (channel sama/tumpang tindih dalam radius ambang, default 15 m), grafik pemakaian channel, riwayat perubahan, dan laporan PDF.
@@ -56,6 +57,16 @@ npm run dev            # http://localhost:5173
 3. (Opsional) Isi data contoh: jalankan `supabase/seed.sql` di SQL Editor. Seed membuat organisasi demo dengan **kode `DEMO2026`**.
 4. Di **Authentication → URL Configuration**, isi *Site URL* dan *Redirect URLs* dengan URL aplikasi (mis. `http://localhost:5173` dan URL GitHub Pages/Vercel Anda), agar magic link & konfirmasi email berfungsi.
 5. Salin *Project URL* dan *publishable/anon key* (Project Settings → API) ke `.env`.
+
+### Cara kerja estimasi coverage
+
+```
+EIRP  = TX radio (dBm) + gain antena (dBi)
+L(d)  = 20·log10(f MHz) + N·log10(d m) − 28          (ITU-R P.1238)
+RSSI  = EIRP − margin(10 dB) − L(d)
+```
+
+`N` bergantung lingkungan: terbuka 22, kantor 30 (2.4 GHz) / 31 (5–6 GHz), padat 35/36. Bila radio tidak punya nilai TX/gain, nilai diambil dari katalog model (lalu default 17–20 dBm / 3 dBi). Ini estimasi perencanaan arah AP → klien, bukan pengganti site survey.
 
 ### Akun & role
 
@@ -200,7 +211,7 @@ Catatan penting:
 | `npm run dev` | server pengembangan |
 | `npm run build` | build produksi ke `dist/` |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
-| `npm test` | unit test (Vitest): panjang kabel, bentrok channel, validasi MAC/IP/channel, import |
+| `npm test` | unit test (Vitest): panjang kabel, bentrok channel, coverage/link budget, validasi MAC/IP/channel, import, pesan error auth |
 
 Untuk memperbarui tipe database setelah mengubah skema:
 
