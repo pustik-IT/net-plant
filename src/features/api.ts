@@ -299,3 +299,10 @@ export function useFloorRealtime(floorId: string) {
     }
   }, [floorId, qc])
 }
+
+export function useAllRooms() {
+  return useQuery({
+    queryKey: ['rooms', 'all'],
+    queryFn: async () => unwrap(await supabase.from('rooms').select('id, name, floor_id').order('name')),
+  })
+}

@@ -230,7 +230,7 @@ export function inventoryRows(devices: DeviceWithRelations[]): InventoryRow[] {
 
 export function exportInventoryCsv(devices: DeviceWithRelations[]) {
   const csv = Papa.unparse(inventoryRows(devices), { columns: [...INVENTORY_COLUMNS] })
-  downloadBlob(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `inventaris-perangkat-${new Date().toISOString().slice(0, 10)}.csv`)
+  downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), `inventaris-perangkat-${new Date().toISOString().slice(0, 10)}.csv`)
 }
 
 export async function exportInventoryXlsx(devices: DeviceWithRelations[]) {
@@ -252,7 +252,7 @@ export function downloadImportTemplate() {
     },
   ]
   const csv = Papa.unparse(sample, { columns: [...INVENTORY_COLUMNS] })
-  downloadBlob(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), 'template-import-perangkat.csv')
+  downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), 'template-import-perangkat.csv')
 }
 
 export const LABELS_FOR_IMPORT = { DEVICE_TYPE_LABEL, STATUS_LABEL, MOUNT_LABEL }
