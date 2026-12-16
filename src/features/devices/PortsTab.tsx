@@ -1,0 +1,205 @@
+import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { Cable as CableIcon, Plus, Trash2, Zap } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/dialog'
+import { Field, Input } from '@/components/ui/input'
+import { useAuth } from '@/features/auth/AuthProvider'
+import {
+  useCables, useCreatePorts, useDeletePorts, useDevices, useNetworkModels, usePorts, useSavePort, type Device, type DevicePort,
+} from '@/features/api'
+import { PORT_KIND_LABEL, defaultPortsFor, naturalCompare, portLinks, portUsage, portsFromModel, simplePorts, type PortDraft, type PortKind } from '@/lib/ports'
+import { errorMessage, cn } from '@/lib/utils'
+
+function Generator({ device, onCreate, busy }: { device: Device; onCreate: (p: PortDraft[]) => void; busy: boolean }) {
+  const netModels = useNetworkModels()
+  const model = netModels.data?.find((m) => m.id === device.network_model_id)
+  const fromModel = model ? portsFromModel(model) : []
+  const defaults = defaultPortsFor(device.type)
+  const [rj45, setRj45] = useState(device.type === 'patch_panel' ? '24' : '8')
+  const [sfp, setSfp] = useState('0')
+  const [poe, setPoe] = useState('0')
+  const [prefix, setPrefix] = useState('')
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">Perangkat ini belum punya daftar port.</p>
+      {fromModel.length > 0 && (
+        <Button disabled={busy} onClick={() => onCreate(fromModel)}>
+          <Plus /> Buat {fromModel.length} port dari katalog ({model!.model})
+        </Button>
+      )}
+      {defaults.length > 0 && (
+        <Button variant="outline" disabled={busy} onClick={() => onCreate(defaults)}>
+          <Plus /> Buat port {defaults.map((d) => d.name).join(', ')}
+        </Button>
+      )}
+      <div className="rounded-lg border p-3">
+        <div className="mb-2 text-sm font-medium">Buat manual</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="Port RJ45"><Input type="number" min={0} max={96} value={rj45} onChange={(e) => setRj45(e.target.value)} /></Field>
+          <Field label="Port SFP"><Input type="number" min={0} max={48} value={sfp} onChange={(e) => setSfp(e.target.value)} /></Field>
+          <Field label="Port PoE (dari 1)"><Input type="number" min={0} max={96} value={poe} onChange={(e) => setPoe(e.target.value)} /></Field>
+          <Field label="Awalan nama"><Input value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="ether / Gi0/" /></Field>
+        </div>
+        <Button
+          className="mt-3"
+          variant="outline"
+          disabled={busy || Number(rj45) + Number(sfp) <= 0}
+          onClick={() => onCreate(simplePorts({ rj45: Number(rj45), sfp: Number(sfp), poe: Number(poe), prefix, speed: device.type === 'patch_panel' ? null : '1G' }))}
+        >
+          <Plus /> Buat {Number(rj45) + Number(sfp)} port
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function PortsTab({ device }: { device: Device }) {
+  const { canWrite } = useAuth()
+  const portsQ = usePorts()
+  const cablesQ = useCables()
+  const devicesQ = useDevices()
+  const create = useCreatePorts()
+  const del = useDeletePorts()
+  const save = useSavePort()
+  const [selected, setSelected] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const ports = useMemo(
+    () => (portsQ.data ?? []).filter((p) => p.device_id === device.id).sort((a, b) => a.position - b.position || naturalCompare(a.name, b.name)),
+    [portsQ.data, device.id],
+  )
+  const links = useMemo(() => portLinks(cablesQ.data ?? []), [cablesQ.data])
+  const deviceName = (id: string | null) => devicesQ.data?.find((d) => d.id === id)?.name ?? '—'
+  const usage = portUsage(ports, links)
+  const sel = ports.find((p) => p.id === selected) ?? null
+
+  async function onCreate(drafts: PortDraft[]) {
+    try {
+      await create.mutateAsync(drafts.map((d) => ({ ...d, device_id: device.id })))
+      toast.success(`${drafts.length} port dibuat`)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
+  async function update(p: DevicePort, values: Partial<DevicePort>) {
+    try {
+      await save.mutateAsync({ id: p.id, ...values })
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
+  if (portsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat…</p>
+  if (!ports.length) return canWrite ? <Generator device={device} onCreate={onCreate} busy={create.isPending} /> : <p className="text-sm text-muted-foreground">Belum ada data port.</p>
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone={usage.free === 0 ? 'red' : usage.free <= Math.ceil(usage.total * 0.1) ? 'yellow' : 'green'}>
+          {usage.used}/{usage.total} terpakai
+        </Badge>
+        <span className="text-muted-foreground">{usage.free} kosong{usage.poeTotal ? ` · ${usage.poeTotal} port PoE` : ''}</span>
+        {canWrite && (
+          <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => setConfirmDelete(true)}>
+            <Trash2 /> Hapus semua port
+          </Button>
+        )}
+      </div>
+
+      {/* Tampilan panel depan */}
+      <div className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-2" role="list" aria-label="Panel port">
+        {ports.map((p) => {
+          const used = links.has(p.id)
+          return (
+            <button
+              key={p.id}
+              role="listitem"
+              title={`${p.name}${used ? ` → ${deviceName(links.get(p.id)!.peerDeviceId)}` : ' (kosong)'}`}
+              onClick={() => setSelected(p.id === selected ? null : p.id)}
+              className={cn(
+                'relative flex h-9 min-w-9 items-center justify-center rounded border px-1 font-mono text-[10px] transition-colors',
+                used ? 'border-emerald-600 bg-emerald-500/20 text-emerald-900 dark:text-emerald-200' : 'bg-card text-muted-foreground',
+                p.kind !== 'rj45' && 'border-dashed',
+                selected === p.id && 'ring-2 ring-primary',
+              )}
+            >
+              {p.name.replace(/^(ether|sfp-sfpplus|sfp|qsfpplus)/, '')}
+              {p.poe && <Zap className="absolute -right-1 -top-1 size-3 fill-amber-400 text-amber-500" />}
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">Hijau = terhubung kabel · garis putus = port optik · <Zap className="inline size-3 fill-amber-400 text-amber-500" /> = PoE. Klik port untuk detail.</p>
+
+      {sel && (
+        <div className="rounded-lg border p-3">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="font-medium">Port {sel.name}</span>
+            <Badge tone="gray">{PORT_KIND_LABEL[sel.kind as PortKind]}{sel.speed ? ` · ${sel.speed}` : ''}</Badge>
+          </div>
+          {links.has(sel.id) ? (
+            <p className="mb-3 flex items-center gap-1.5 text-sm">
+              <CableIcon className="size-4 text-muted-foreground" />
+              Kabel <b>{links.get(sel.id)!.cable.label || 'tanpa label'}</b> → {deviceName(links.get(sel.id)!.peerDeviceId)}
+              {links.get(sel.id)!.peerPortName && <> port <b>{links.get(sel.id)!.peerPortName}</b></>}
+            </p>
+          ) : (
+            <p className="mb-3 text-sm text-muted-foreground">Belum terhubung. Sambungkan lewat panel kabel di denah.</p>
+          )}
+          <fieldset disabled={!canWrite} className="grid grid-cols-2 gap-3">
+            <Field label="Nama port">
+              <Input key={`n-${sel.id}-${sel.name}`} defaultValue={sel.name} onBlur={(e) => e.target.value.trim() && e.target.value !== sel.name && update(sel, { name: e.target.value.trim() })} />
+            </Field>
+            <Field label="Keterangan">
+              <Input key={`d-${sel.id}-${sel.description}`} defaultValue={sel.description ?? ''} placeholder="Uplink core" onBlur={(e) => e.target.value !== (sel.description ?? '') && update(sel, { description: e.target.value || null })} />
+            </Field>
+            <label className="col-span-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={sel.poe} onChange={(e) => update(sel, { poe: e.target.checked })} /> Port mengeluarkan PoE
+            </label>
+          </fieldset>
+        </div>
+      )}
+
+      <div className="max-h-64 overflow-y-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
+            <tr><th className="px-2 py-1 text-left">Port</th><th className="px-2 py-1 text-left">Terhubung ke</th><th className="px-2 py-1 text-left">Keterangan</th></tr>
+          </thead>
+          <tbody>
+            {ports.map((p) => {
+              const l = links.get(p.id)
+              return (
+                <tr key={p.id} className={cn('border-t hover:bg-muted/40', selected === p.id && 'bg-primary/5')} onClick={() => setSelected(p.id)}>
+                  <td className="whitespace-nowrap px-2 py-1 font-mono text-xs">{p.name}{p.poe && <Zap className="ml-1 inline size-3 text-amber-500" />}</td>
+                  <td className="px-2 py-1">{l ? <>{deviceName(l.peerDeviceId)}{l.peerPortName && <span className="text-muted-foreground"> : {l.peerPortName}</span>}</> : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-2 py-1 text-muted-foreground">{p.description}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="Hapus semua port?"
+        message={`${ports.length} port pada ${device.name} akan dihapus. Kabel yang terpasang tetap ada, tetapi tidak lagi terhubung ke port tertentu.`}
+        loading={del.isPending}
+        onConfirm={async () => {
+          try {
+            await del.mutateAsync(ports.map((p) => p.id))
+            setConfirmDelete(false)
+            setSelected(null)
+            toast.success('Port dihapus')
+          } catch (err) {
+            toast.error(errorMessage(err))
+          }
+        }}
+      />
+    </div>
+  )
+}

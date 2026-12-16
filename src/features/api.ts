@@ -373,3 +373,45 @@ export function useDeleteNetworkModel() {
     },
   })
 }
+
+// ---------------- Port perangkat ----------------
+export type DevicePort = Tables<'device_ports'>
+
+/** Semua port organisasi (dipakai peta port, PoE, topologi). */
+export function usePorts() {
+  return useQuery({
+    queryKey: ['ports'],
+    queryFn: async () => unwrap(await supabase.from('device_ports').select('*').order('position')),
+  })
+}
+
+export function useSavePort() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: Partial<TablesInsert<'device_ports'>> & { id: string }) =>
+      unwrap(await supabase.from('device_ports').update(values).eq('id', id).select().single()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ports'] })
+      qc.invalidateQueries({ queryKey: ['cables'] })
+    },
+  })
+}
+
+export function useCreatePorts() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (rows: TablesInsert<'device_ports'>[]) => unwrap(await supabase.from('device_ports').insert(rows).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ports'] }),
+  })
+}
+
+export function useDeletePorts() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => unwrap(await supabase.from('device_ports').delete().in('id', ids).select()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ports'] })
+      qc.invalidateQueries({ queryKey: ['cables'] })
+    },
+  })
+}

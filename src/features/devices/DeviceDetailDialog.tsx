@@ -8,9 +8,10 @@ import { useChangeLogs, type DeviceWithRelations } from '@/features/api'
 import { DeviceForm } from './DeviceForm'
 import { RadioEditor } from './RadioEditor'
 import { DevicePhoto } from './DevicePhoto'
+import { PortsTab } from './PortsTab'
 import { useModelMap } from '@/features/coverage/useCoverage'
 
-type Tab = 'detail' | 'radio' | 'foto' | 'riwayat'
+type Tab = 'detail' | 'radio' | 'port' | 'foto' | 'riwayat'
 
 function DeviceHistory({ deviceId }: { deviceId: string }) {
   const logs = useChangeLogs(undefined, 200)
@@ -61,6 +62,7 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
           items={[
             { value: 'detail', label: 'Detail' },
             ...(isAp ? [{ value: 'radio' as const, label: 'Channel' }] : []),
+            { value: 'port', label: 'Port' },
             { value: 'foto', label: 'Foto' },
             { value: 'riwayat', label: 'Riwayat' },
           ]}
@@ -73,6 +75,7 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
       </div>
       {tab === 'detail' && <DeviceForm device={device} onSaved={onClose} />}
       {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} model={models.get(device.ap_model_id ?? '')} />}
+      {tab === 'port' && <PortsTab device={device} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {tab === 'riwayat' && <DeviceHistory deviceId={device.id} />}
     </Dialog>

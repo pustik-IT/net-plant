@@ -7,10 +7,11 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
+import { useCables, usePorts, useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { RadioEditor } from '@/features/devices/RadioEditor'
 import { DevicePhoto } from '@/features/devices/DevicePhoto'
+import { PortsTab } from '@/features/devices/PortsTab'
 import { CoverageInfo } from '@/features/coverage/CoverageInfo'
 import { useModelMap } from '@/features/coverage/useCoverage'
 import type { Environment } from '@/lib/coverage'
@@ -18,6 +19,7 @@ import { CABLE_COLOR, DEVICE_TYPE_LABEL, ROOM_TYPE_COLOR, ROOM_TYPE_LABEL, STATU
 import { pxToMeters, polylineLength, type Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
+import { naturalCompare, portLinks } from '@/lib/ports'
 import type { FloorActions } from './actions'
 
 function PanelShell({ title, subtitle, onClose, children }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
@@ -41,7 +43,7 @@ function PanelShell({ title, subtitle, onClose, children }: { title: string; sub
 export function DevicePanel({ device, actions, conflictedRadioIds, environment, onClose }: { device: DeviceWithRelations; actions: FloorActions; conflictedRadioIds: Set<string>; environment: Environment; onClose: () => void }) {
   const { canWrite, isAdmin } = useAuth()
   const isAp = device.type === 'access_point'
-  const [tab, setTab] = useState<'detail' | 'radio' | 'coverage' | 'foto'>(isAp ? 'radio' : 'detail')
+  const [tab, setTab] = useState<'detail' | 'radio' | 'coverage' | 'port' | 'foto'>(isAp ? 'radio' : 'detail')
   const model = useModelMap().get(device.ap_model_id ?? '')
   useEffect(() => setTab(device.type === 'access_point' ? 'radio' : 'detail'), [device.id, device.type])
 
@@ -64,6 +66,7 @@ export function DevicePanel({ device, actions, conflictedRadioIds, environment, 
           items={[
             ...(isAp ? [{ value: 'radio' as const, label: 'Channel' }, { value: 'coverage' as const, label: 'Coverage' }] : []),
             { value: 'detail' as const, label: 'Detail' },
+            { value: 'port' as const, label: 'Port' },
             { value: 'foto' as const, label: 'Foto' },
           ]}
         />
@@ -71,6 +74,7 @@ export function DevicePanel({ device, actions, conflictedRadioIds, environment, 
       {tab === 'detail' && <DeviceForm device={device} compact />}
       {tab === 'radio' && <RadioEditor deviceId={device.id} radios={device.ap_radios} conflicted={conflictedRadioIds} model={model} />}
       {tab === 'coverage' && <CoverageInfo device={device} model={model} environment={environment} />}
+      {tab === 'port' && <PortsTab device={device} />}
       {tab === 'foto' && <DevicePhoto device={device} />}
       {canWrite && (
         <div className="mt-6 flex flex-wrap gap-2 border-t pt-4">
@@ -96,11 +100,33 @@ type CableValues = {
   to_device_id: string
   from_port: string
   to_port: string
+  from_port_id: string
+  to_port_id: string
   color: string
   notes: string
 }
 
-function CableFields({ v, set, devices }: { v: CableValues; set: (p: Partial<CableValues>) => void; devices: DeviceWithRelations[] }) {
+function PortPicker({ deviceId, portId, text, cableId, onChange, placeholder }: {
+  deviceId: string; portId: string; text: string; cableId?: string
+  onChange: (p: { id: string; text: string }) => void; placeholder: string
+}) {
+  const ports = usePorts()
+  const cables = useCables()
+  const list = (ports.data ?? []).filter((p) => p.device_id === deviceId).sort((a, b) => a.position - b.position || naturalCompare(a.name, b.name))
+  const links = portLinks((cables.data ?? []).filter((c) => c.id !== cableId))
+  if (!deviceId || !list.length) return <Input value={text} onChange={(e) => onChange({ id: '', text: e.target.value })} placeholder={placeholder} />
+  return (
+    <Select value={portId} onChange={(e) => onChange({ id: e.target.value, text: list.find((p) => p.id === e.target.value)?.name ?? '' })}>
+      <option value="">— pilih port —</option>
+      {list.map((p) => {
+        const used = links.has(p.id)
+        return <option key={p.id} value={p.id} disabled={used}>{p.name}{p.poe ? ' ⚡' : ''}{used ? ' (terpakai)' : ''}</option>
+      })}
+    </Select>
+  )
+}
+
+function CableFields({ v, set, devices, cableId }: { v: CableValues; set: (p: Partial<CableValues>) => void; devices: DeviceWithRelations[]; cableId?: string }) {
   return (
     <div className="grid grid-cols-2 gap-3">
       <Field label="Jenis kabel">
@@ -112,22 +138,22 @@ function CableFields({ v, set, devices }: { v: CableValues; set: (p: Partial<Cab
         <Input value={v.label} onChange={(e) => set({ label: e.target.value })} placeholder="L1-05" />
       </Field>
       <Field label="Dari perangkat">
-        <Select value={v.from_device_id} onChange={(e) => set({ from_device_id: e.target.value })}>
+        <Select value={v.from_device_id} onChange={(e) => set({ from_device_id: e.target.value, from_port_id: '', from_port: '' })}>
           <option value="">—</option>
           {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
       </Field>
       <Field label="Port asal">
-        <Input value={v.from_port} onChange={(e) => set({ from_port: e.target.value })} placeholder="ether2" />
+        <PortPicker deviceId={v.from_device_id} portId={v.from_port_id} text={v.from_port} cableId={cableId} placeholder="ether2" onChange={(p) => set({ from_port_id: p.id, from_port: p.text })} />
       </Field>
       <Field label="Ke perangkat">
-        <Select value={v.to_device_id} onChange={(e) => set({ to_device_id: e.target.value })}>
+        <Select value={v.to_device_id} onChange={(e) => set({ to_device_id: e.target.value, to_port_id: '', to_port: '' })}>
           <option value="">—</option>
           {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
       </Field>
       <Field label="Port tujuan">
-        <Input value={v.to_port} onChange={(e) => set({ to_port: e.target.value })} placeholder="eth0" />
+        <PortPicker deviceId={v.to_device_id} portId={v.to_port_id} text={v.to_port} cableId={cableId} placeholder="eth0" onChange={(p) => set({ to_port_id: p.id, to_port: p.text })} />
       </Field>
       <Field label="Warna (opsional)">
         <div className="flex gap-2">
@@ -150,6 +176,8 @@ const cableToValues = (c?: Partial<Cable>): CableValues => ({
   to_device_id: c?.to_device_id ?? '',
   from_port: c?.from_port ?? '',
   to_port: c?.to_port ?? '',
+  from_port_id: c?.from_port_id ?? '',
+  to_port_id: c?.to_port_id ?? '',
   color: c?.color ?? '',
   notes: c?.notes ?? '',
 })
@@ -161,6 +189,8 @@ const valuesToCable = (v: CableValues) => ({
   to_device_id: v.to_device_id || null,
   from_port: v.from_port || null,
   to_port: v.to_port || null,
+  from_port_id: v.from_port_id || null,
+  to_port_id: v.to_port_id || null,
   color: v.color || null,
   notes: v.notes || null,
 })
@@ -179,7 +209,7 @@ export function CablePanel({ cable, devices, actions, onClose }: { cable: Cable;
       subtitle={`${name(cable.from_device_id)} → ${name(cable.to_device_id)} · ${cable.length_m ?? 0} m`}
     >
       <fieldset disabled={!canWrite}>
-        <CableFields v={v} set={(p) => setV((s) => ({ ...s, ...p }))} devices={devices} />
+        <CableFields v={v} set={(p) => setV((s) => ({ ...s, ...p }))} devices={devices} cableId={cable.id} />
       </fieldset>
       <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
         Panjang dihitung otomatis dari jalur di denah: <b className="text-foreground">{cable.length_m ?? 0} m</b>.

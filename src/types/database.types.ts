@@ -8,6 +8,49 @@ export type Database = {
   }
   public: {
     Tables: {
+      device_ports: {
+        Row: {
+          id: string
+          organization_id: string
+          device_id: string
+          name: string
+          position: number
+          kind: string
+          speed: string | null
+          poe: boolean
+          description: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          device_id: string
+          name: string
+          position?: number
+          kind?: string
+          speed?: string | null
+          poe?: boolean
+          description?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          device_id?: string
+          name?: string
+          position?: number
+          kind?: string
+          speed?: string | null
+          poe?: boolean
+          description?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ap_models: {
         Row: {
           brand: string
@@ -229,6 +272,8 @@ export type Database = {
       }
       cables: {
         Row: {
+          from_port_id: string | null
+          to_port_id: string | null
           cable_type: Database['public']['Enums']['cable_type']
           color: string | null
           created_at: string
@@ -247,6 +292,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          from_port_id?: string | null
+          to_port_id?: string | null
           cable_type?: Database['public']['Enums']['cable_type']
           color?: string | null
           created_at?: string
@@ -264,6 +311,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          from_port_id?: string | null
+          to_port_id?: string | null
           cable_type?: Database['public']['Enums']['cable_type']
           color?: string | null
           created_at?: string
