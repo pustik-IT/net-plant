@@ -112,6 +112,20 @@ RSSI  = EIRP − margin(10 dB) − L(d)
 
 Import repo di Vercel, tambahkan dua environment variable di atas, lalu deploy. `vercel.json` sudah mengatur rewrite SPA.
 
+### Menjaga sistem tetap hidup (keep-alive)
+
+Workflow `.github/workflows/keepalive.yml` berjalan otomatis setiap hari (01:23 UTC = 08:23 WIB):
+
+| Risiko | Aturan penyedia | Penanganan |
+|---|---|---|
+| Supabase ter-pause | Proyek paket Free di-pause bila aktivitas database terlalu sedikit selama 7 hari | Memanggil RPC `public.keepalive()` yang menulis 1 baris heartbeat di `private.keepalive` (5× retry). |
+| Jadwal GitHub mati | Workflow terjadwal di repo publik dimatikan setelah 60 hari tanpa aktivitas repo | Mengaktifkan ulang dirinya lewat API, dan membuat commit kosong `chore: keepalive` bila commit terakhir > 45 hari (commit oleh `GITHUB_TOKEN` tidak memicu deploy). |
+| Tidak ada yang tahu saat gagal | — | Bila ping gagal, run berstatus gagal dan GitHub mengirim email ke pemilik repo. Buka dashboard Supabase → **Resume project**. |
+
+Syarat: secrets `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (sama dengan untuk deploy). Uji manual: **Actions → Keep-alive → Run workflow**. Cek heartbeat terakhir di SQL editor: `select * from private.keepalive;`.
+
+Aplikasi web di GitHub Pages bersifat statis dan tidak ikut "tidur". Satu-satunya jaminan penuh agar database tidak pernah di-pause adalah paket berbayar Supabase (Pro); keep-alive ini adalah cara untuk paket Free.
+
 ## Skema database
 
 ```mermaid

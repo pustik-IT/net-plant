@@ -1,0 +1,77 @@
+name: Keep-alive (Supabase & GitHub)
+
+# Menjaga sistem tetap hidup:
+# 1. Supabase Free mem-pause proyek bila aktivitas database terlalu sedikit selama 7 hari.
+#    Workflow ini memanggil RPC public.keepalive() setiap hari (menulis 1 baris heartbeat).
+# 2. GitHub mematikan workflow terjadwal setelah 60 hari tanpa aktivitas repo.
+#    Workflow ini mengaktifkan ulang dirinya lewat API dan, bila commit terakhir
+#    sudah > 45 hari, membuat commit kosong "chore: keepalive" (tidak memicu deploy).
+# Bila ping gagal (mis. proyek sudah ter-pause), run gagal dan GitHub mengirim email ke pemilik repo.
+
+on:
+  schedule:
+    - cron: '23 1 * * *' # setiap hari 01:23 UTC = 08:23 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit kosong bila repo lama tidak aktif
+  actions: write # mengaktifkan ulang workflow ini
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  supabase:
+    name: Ping database Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Panggil RPC keepalive (dengan retry)
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Secrets VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY belum diisi (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+              "${SUPABASE_URL%/}/rest/v1/rpc/keepalive" \
+              -H "apikey: $SUPABASE_KEY" \
+              -H 'Content-Type: application/json' \
+              -d '{"p_source":"github-actions"}' || echo 000)
+            if [ "$code" = "200" ] && grep -q '"ok"[[:space:]]*:[[:space:]]*true' resp.json; then
+              echo "Supabase aktif: $(cat resp.json)"
+              exit 0
+            fi
+            echo "::warning::Percobaan $i gagal (HTTP $code): $(head -c 300 resp.json 2>/dev/null)"
+            sleep $((i * 20))
+          done
+          echo "::error::Supabase tidak merespons. Cek dashboard: proyek mungkin ter-pause (klik Resume project)."
+          exit 1
+
+  github:
+    name: Jaga workflow terjadwal tetap aktif
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Aktifkan ulang workflow ini
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable" || echo "::warning::Gagal enable via API"
+      - name: Commit kosong bila repo tidak aktif > 45 hari
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "Commit terakhir: $age_days hari lalu"
+          if [ "$age_days" -ge 45 ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit --allow-empty -m "chore: keepalive (repo tidak aktif $age_days hari)"
+            git push
+          fi
