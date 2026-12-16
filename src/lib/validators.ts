@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { CHANNELS, WIDTHS, type Band } from './channel-utils'
 
-const MAC_RE = /^([0-9A-F]{2}[:-]?){5}[0-9A-F]{2}$/i
+// aa:bb:cc:dd:ee:ff, aa-bb-…, aabbccddeeff, atau format titik Cisco/Ruijie aabb.ccdd.eeff
+const MAC_RE = /^(([0-9A-F]{2}[:-]?){5}[0-9A-F]{2}|[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4})$/i
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
 
 /** Normalisasi MAC ke format AA:BB:CC:DD:EE:FF. Mengembalikan null bila tidak valid. */

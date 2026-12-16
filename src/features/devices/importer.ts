@@ -5,7 +5,38 @@ import type { Enums, TablesInsert } from '@/types/database.types'
 
 export type ImportFloor = { id: string; name: string; buildingName: string }
 export type ImportRoom = { id: string; name: string; floor_id: string }
-export type ExistingKeys = { macs: Set<string>; ips: Set<string>; serials: Set<string> }
+export type ExistingKeys = {
+  macs: Set<string>
+  ips: Set<string>
+  serials: Set<string>
+  /** pemilik tiap kunci (untuk mode perbarui) */
+  byMac?: Map<string, string>
+  bySerial?: Map<string, string>
+  ipOwner?: Map<string, string>
+}
+export type ImportCatalog = {
+  ap: { id: string; model: string; organization_id: string | null }[]
+  net: { id: string; model: string; device_type: string; organization_id: string | null }[]
+}
+export type ImportOptions = {
+  catalog?: ImportCatalog
+  /** perangkat yang MAC/serial-nya sudah ada diperbarui (bukan ditolak sebagai duplikat) */
+  updateExisting?: boolean
+}
+
+const modelKey = (m: string) => m.toUpperCase().replace(/^RG-/, '').replace(/\s+/g, '')
+
+/** Cari model katalog yang cocok; salinan milik organisasi didahulukan dari katalog bawaan. */
+export function matchCatalog(catalog: ImportCatalog | undefined, type: string, model: string | null) {
+  if (!catalog || !model) return { ap_model_id: null, network_model_id: null }
+  const k = modelKey(model)
+  const best = <T extends { model: string; organization_id: string | null }>(list: T[]) =>
+    list.filter((x) => modelKey(x.model) === k).sort((a, b) => Number(!!b.organization_id) - Number(!!a.organization_id))[0]
+  if (type === 'access_point') return { ap_model_id: best(catalog.ap)?.id ?? null, network_model_id: null }
+  if (type === 'switch' || type === 'router')
+    return { ap_model_id: null, network_model_id: best(catalog.net.filter((n) => n.device_type === type))?.id ?? null }
+  return { ap_model_id: null, network_model_id: null }
+}
 
 export type ParsedImportRow = {
   line: number
@@ -13,6 +44,9 @@ export type ParsedImportRow = {
   device: TablesInsert<'devices'> | null
   radios: { band: Band; channel: number }[]
   errors: string[]
+  /** diisi bila baris memperbarui perangkat yang sudah ada */
+  updateId?: string
+  catalogMatched?: boolean
 }
 
 const norm = (s: unknown) => String(s ?? '').trim()
@@ -46,6 +80,7 @@ export function validateImport(
   floors: ImportFloor[],
   rooms: ImportRoom[],
   existing: ExistingKeys,
+  options: ImportOptions = {},
 ): ParsedImportRow[] {
   const seen = { macs: new Set<string>(), ips: new Set<string>(), serials: new Set<string>() }
   return objects.map((raw, idx) => {
@@ -60,22 +95,27 @@ export function validateImport(
     const mount = raw.mount ? matchEnum(raw.mount, MOUNTS, MOUNT_LABEL as Record<(typeof MOUNTS)[number], string>) : null
     if (raw.mount && !mount) errors.push(`Pemasangan "${raw.mount}" tidak dikenal`)
 
-    let mac: string | null = null
-    if (raw.mac_address) {
-      mac = normalizeMac(raw.mac_address)
-      if (!mac) errors.push('Format MAC tidak valid')
-      else if (existing.macs.has(mac) || seen.macs.has(mac)) errors.push(`MAC ${mac} duplikat`)
+    const mac = raw.mac_address ? normalizeMac(raw.mac_address) : null
+    if (raw.mac_address && !mac) errors.push('Format MAC tidak valid')
+    const serial = raw.serial_number || null
+    const updateId = options.updateExisting
+      ? (mac && existing.byMac?.get(mac)) || (serial && existing.bySerial?.get(serial)) || undefined
+      : undefined
+    if (mac) {
+      if ((existing.macs.has(mac) && existing.byMac?.get(mac) !== updateId) || (existing.macs.has(mac) && !updateId) || seen.macs.has(mac))
+        errors.push(`MAC ${mac} duplikat`)
       else seen.macs.add(mac)
     }
     const ip = raw.ip_address || null
     if (ip) {
+      const owner = existing.ipOwner?.get(ip)
       if (!isValidIp(ip)) errors.push('Format IP tidak valid')
-      else if (existing.ips.has(ip) || seen.ips.has(ip)) errors.push(`IP ${ip} duplikat`)
+      else if ((existing.ips.has(ip) && !(updateId && owner === updateId)) || seen.ips.has(ip)) errors.push(`IP ${ip} duplikat`)
       else seen.ips.add(ip)
     }
-    const serial = raw.serial_number || null
     if (serial) {
-      if (existing.serials.has(serial) || seen.serials.has(serial)) errors.push(`Serial ${serial} duplikat`)
+      if ((existing.serials.has(serial) && !(updateId && existing.bySerial?.get(serial) === updateId)) || seen.serials.has(serial))
+        errors.push(`Serial ${serial} duplikat`)
       else seen.serials.add(serial)
     }
     if (raw.install_date && !/^\d{4}-\d{2}-\d{2}$/.test(raw.install_date)) errors.push('Tanggal harus format YYYY-MM-DD')
@@ -109,9 +149,11 @@ export function validateImport(
     addRadios('6GHz', raw.channel_6)
     if (radios.length && type && type !== 'access_point') errors.push('Channel hanya untuk tipe access_point')
 
+    const ids = matchCatalog(options.catalog, type ?? '', raw.model || null)
     const device: TablesInsert<'devices'> | null = errors.length
       ? null
       : {
+          ...ids,
           id: crypto.randomUUID(),
           name,
           type: type as Enums<'device_type'>,
@@ -128,6 +170,6 @@ export function validateImport(
           room_id,
           notes: raw.notes || null,
         }
-    return { line: idx + 2, raw, device, radios, errors }
+    return { line: idx + 2, raw, device, radios, errors, updateId, catalogMatched: !!(ids.ap_model_id || ids.network_model_id) }
   })
 }
