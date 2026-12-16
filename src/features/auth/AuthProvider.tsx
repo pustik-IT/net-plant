@@ -14,6 +14,9 @@ type AuthState = {
   isAdmin: boolean
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
+  /** true setelah user membuka tautan reset password */
+  passwordRecovery: boolean
+  endPasswordRecovery: () => void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)
@@ -21,6 +24,7 @@ export const AuthContext = createContext<AuthState | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [sessionLoading, setSessionLoading] = useState(true)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const qc = useQueryClient()
 
   useEffect(() => {
@@ -28,8 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session)
       setSessionLoading(false)
     })
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (!s) qc.clear()
     })
     return () => sub.subscription.unsubscribe()
@@ -59,6 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await supabase.auth.signOut()
     },
+    passwordRecovery,
+    endPasswordRecovery: () => setPasswordRecovery(false),
     refreshProfile: async () => {
       await qc.invalidateQueries({ queryKey: ['profile'] })
       await qc.invalidateQueries({ queryKey: ['organization'] })

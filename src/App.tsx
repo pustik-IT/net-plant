@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from '@/lib/supabase'
 import LoginPage from '@/pages/LoginPage'
 import SetupPage from '@/pages/SetupPage'
 import NoOrgPage from '@/pages/NoOrgPage'
+import { ResetPasswordDialog } from '@/features/auth/ResetPasswordDialog'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'))
 const BuildingsPage = lazy(() => import('@/pages/BuildingsPage'))
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <ResetPasswordDialog />
     </BrowserRouter>
   )
 }
