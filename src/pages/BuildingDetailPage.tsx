@@ -60,7 +60,7 @@ export default function BuildingDetailPage() {
         />
       ) : (
         <div className={tableCls.wrap}>
-          <table className={tableCls.table}>
+          <table className={tableCls.tableActions}>
             <thead>
               <tr>
                 <th className={tableCls.th}>Lantai</th>

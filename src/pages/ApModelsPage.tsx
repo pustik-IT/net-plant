@@ -130,7 +130,7 @@ export function ApModelsSection() {
           {canWrite && <Button className="ml-auto" onClick={() => setEditing({ model: null })}><Plus /> Tambah model AP</Button>}
         </div>
         <div className={tableCls.wrap}>
-          <table className={tableCls.table}>
+          <table className={tableCls.tableActions}>
             <thead>
               <tr>
                 <th className={tableCls.th}>Model</th>

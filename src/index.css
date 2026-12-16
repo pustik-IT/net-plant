@@ -53,3 +53,29 @@ body {
 * {
   @apply border-border;
 }
+
+/* ---------- Tampilan HP ---------- */
+/* Bayangan di tepi tabel yang bisa digeser ke samping (petunjuk masih ada kolom lain) */
+.np-scroll-x {
+  background:
+    linear-gradient(to right, var(--card) 30%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--card) 30%, transparent) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.18), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.18), transparent) right / 12px 100% no-repeat scroll,
+    var(--card);
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 767px) {
+  /* Kolom aksi menempel di kanan agar tombol Edit/Hapus/Buka denah selalu terlihat */
+  .np-sticky-last th:last-child:not([colspan]),
+  .np-sticky-last td:last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--card);
+    box-shadow: -8px 0 8px -8px rgb(0 0 0 / 0.35);
+  }
+  .np-sticky-last thead th:last-child:not([colspan]) {
+    background: color-mix(in srgb, var(--muted) 50%, var(--card));
+  }
+}

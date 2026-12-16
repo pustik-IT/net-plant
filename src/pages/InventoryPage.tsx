@@ -172,7 +172,7 @@ export default function InventoryPage() {
       ) : (
         <>
           <div className={tableCls.wrap}>
-            <table className={tableCls.table}>
+            <table className={tableCls.tableActions}>
               <thead>
                 <tr>
                   <Th k="name">Nama</Th>

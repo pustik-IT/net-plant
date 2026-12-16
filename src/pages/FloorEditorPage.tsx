@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   ArrowLeft, Cable as CableIcon, Check, Download, FileText, Hand, Loader2, Magnet, Maximize, MousePointer2, Redo2,
-  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft, BrickWall, Crosshair,
+  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft, BrickWall, Crosshair, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -43,7 +43,7 @@ const TOOLS: { tool: Tool; label: string; icon: typeof Hand; key: string; write?
 
 const TOOL_HINT: Record<Tool, string> = {
   select: 'Klik objek untuk melihat detail. Seret perangkat untuk memindahkan, seret area kosong untuk menggeser denah, scroll untuk zoom.',
-  device: 'Klik di denah untuk menaruh perangkat baru, atau seret dari panel kiri.',
+  device: 'Klik/ketuk di denah untuk menaruh perangkat baru, atau seret dari panel kiri.',
   cable: 'Klik perangkat asal → klik titik belok → klik perangkat tujuan. Klik ganda untuk selesai tanpa tujuan. Esc untuk batal.',
   room: 'Klik sudut-sudut ruangan. Klik titik pertama atau klik ganda untuk menutup. Esc untuk batal.',
   wall: 'Pilih material, klik titik-titik sepanjang dinding, klik ganda untuk selesai. Dinding dipakai menghitung redaman sinyal. Esc untuk batal.',
@@ -71,14 +71,16 @@ export default function FloorEditorPage() {
   const [roomDraft, setRoomDraft] = useState<Point[] | null>(null)
   const [calibratePx, setCalibratePx] = useState<number | null>(null)
   const [surveyPos, setSurveyPos] = useState<Point | null>(null)
-  const [showPalette, setShowPalette] = useState(true)
+  const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+  const [showPalette, setShowPalette] = useState(() => !isNarrow())
+  const closePaletteOnMobile = () => { if (isNarrow()) setShowPalette(false) }
   const saving = useSavingState()
   const modelMap = useModelMap()
   const { band: covBand, setBand: setCovBand } = useCoverageSettings()
 
   const ed = useEditor()
   const { tool, setTool, selection, select, layers, toggleLayer, snap, setSnap, gridM, setGridM, colorMode, setColorMode,
-    conflictThresholdM, past, future, undo, redo, resetDraft, resetHistory, newDeviceType, setNewDeviceType } = ed
+    conflictThresholdM, past, future, undo, redo, resetDraft, resetHistory, newDeviceType, setNewDeviceType, placeDeviceId, setPlaceDevice } = ed
 
   const cableParam = params.get('cable')
   useEffect(() => {
@@ -232,7 +234,14 @@ export default function FloorEditorPage() {
           <p className="truncate text-sm font-semibold leading-tight">{floor.name}</p>
           <p className="truncate text-xs text-muted-foreground">{floor.buildings?.name}</p>
         </div>
-        <button onClick={() => setShowPalette((v) => !v)} className="rounded-md p-1.5 hover:bg-muted" title="Panel kiri"><PanelLeft className="size-4" /></button>
+        <button
+          onClick={() => setShowPalette((v) => !v)}
+          className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-muted md:border-0 md:p-1.5', showPalette && 'bg-accent')}
+          title="Panel kiri: tambah perangkat, layer, coverage, survey"
+          aria-label="Panel kiri"
+        >
+          <PanelLeft className="size-4" /><span className="md:hidden">Panel</span>
+        </button>
         <div className="flex rounded-lg border p-0.5">
           {TOOLS.filter((t) => !t.write || canWrite).map((t) => (
             <button
@@ -287,12 +296,28 @@ export default function FloorEditorPage() {
           <Button size="sm" variant="outline" onClick={exportPdf}><FileText /> PDF</Button>
         </div>
       </div>
-      <div className="border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">{TOOL_HINT[tool]}</div>
+      <div className="border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
+        {placeDeviceId ? (
+          <span className="flex flex-wrap items-center gap-2">
+            Ketuk lokasi di denah untuk menaruh <b>{devicesQ.data?.find((d) => d.id === placeDeviceId)?.name}</b>.
+            <button className="underline" onClick={() => setPlaceDevice(null)}>Batal</button>
+          </span>
+        ) : (
+          TOOL_HINT[tool]
+        )}
+      </div>
 
-      <div className="flex min-h-0 flex-1">
-        {/* Palet kiri */}
+      <div className="relative flex min-h-0 flex-1">
+        {/* Palet kiri — panel tetap di desktop, laci geser di HP */}
         {showPalette && (
-          <aside className="hidden w-60 shrink-0 overflow-y-auto border-r bg-card p-3 md:block">
+          <div className="absolute inset-0 z-20 bg-black/30 md:hidden" onClick={() => setShowPalette(false)} aria-hidden />
+        )}
+        {showPalette && (
+          <aside className="absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] shrink-0 overflow-y-auto border-r bg-card p-3 shadow-xl md:static md:z-auto md:w-60 md:shadow-none">
+            <div className="mb-3 flex items-center justify-between md:hidden">
+              <span className="text-sm font-semibold">Panel denah</span>
+              <button onClick={() => setShowPalette(false)} className="rounded-md p-1.5 hover:bg-muted" aria-label="Tutup panel"><X className="size-4" /></button>
+            </div>
             {canWrite && (
               <section className="mb-5">
                 <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tambah perangkat</h4>
@@ -302,7 +327,7 @@ export default function FloorEditorPage() {
                       key={t}
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('application/x-device-type', t)}
-                      onClick={() => setNewDeviceType(t)}
+                      onClick={() => { setNewDeviceType(t); closePaletteOnMobile() }}
                       className={cn(
                         'flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs',
                         tool === 'device' && newDeviceType === t ? 'border-primary bg-accent' : 'hover:bg-muted',
@@ -325,8 +350,9 @@ export default function FloorEditorPage() {
                       key={d.id}
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('application/x-device-id', d.id)}
-                      className="flex cursor-grab items-center gap-1.5 rounded border px-2 py-1 text-xs hover:bg-muted"
-                      title="Seret ke denah"
+                      onClick={() => { setPlaceDevice(placeDeviceId === d.id ? null : d.id); closePaletteOnMobile() }}
+                      className={cn('flex cursor-grab items-center gap-1.5 rounded border px-2 py-1 text-xs hover:bg-muted', placeDeviceId === d.id && 'border-primary bg-accent')}
+                      title="Seret ke denah, atau ketuk lalu ketuk lokasinya di denah"
                     >
                       <span className="size-2.5 rounded-full" style={{ background: DEVICE_TYPE_COLOR[d.type] }} />
                       <span className="truncate">{d.name}</span>

@@ -201,7 +201,7 @@ export default function IpamPage() {
         <EmptyState icon={<Network className="size-8" />} title="Belum ada VLAN" description="Tambahkan VLAN beserta subnet-nya untuk memantau pemakaian IP." />
       ) : (
         <div className={`${tableCls.wrap} mb-6`}>
-          <table className={tableCls.table}>
+          <table className={tableCls.tableActions}>
             <thead>
               <tr>
                 <th className={tableCls.th} />
@@ -293,7 +293,7 @@ export default function IpamPage() {
             <p className="text-sm text-muted-foreground">Belum ada SSID. SSID juga dipakai WiFi Analyzer untuk mengenali jaringan milik sendiri.</p>
           ) : (
             <div className={tableCls.wrap}>
-              <table className={tableCls.table}>
+              <table className={tableCls.tableActions}>
                 <thead>
                   <tr>
                     <th className={tableCls.th}>SSID</th>

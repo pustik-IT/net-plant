@@ -141,7 +141,7 @@ export function AutoPlanCard({ floor, band }: { floor: FloorWithBuilding; band: 
                 )}
               </div>
               <div className={tableCls.wrap}>
-                <table className={tableCls.table}>
+                <table className={tableCls.tableActions}>
                   <thead>
                     <tr>
                       <th className={tableCls.th}>AP</th>

@@ -39,12 +39,14 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string }[] }) {
   return (
-    <div className="inline-flex rounded-lg bg-muted p-1">
+    <div role="tablist" className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-muted p-1">
       {items.map((it) => (
         <button
           key={it.value}
+          role="tab"
+          aria-selected={value === it.value}
           onClick={() => onChange(it.value)}
-          className={cn('rounded-md px-3 py-1 text-sm transition-colors', value === it.value ? 'bg-card shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground')}
+          className={cn('whitespace-nowrap rounded-md px-3 py-1 text-sm transition-colors', value === it.value ? 'bg-card shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground')}
         >
           {it.label}
         </button>
@@ -54,8 +56,10 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 }
 
 export const tableCls = {
-  wrap: 'overflow-x-auto rounded-xl border bg-card',
+  wrap: 'np-scroll-x overflow-x-auto rounded-xl border bg-card',
   table: 'w-full text-sm',
+  /** tabel dengan kolom aksi di paling kanan: di HP kolom itu menempel di tepi kanan agar tombolnya selalu terlihat */
+  tableActions: 'np-sticky-last w-full text-sm',
   th: 'whitespace-nowrap border-b bg-muted/50 px-3 py-2 text-left text-xs font-medium text-muted-foreground',
   td: 'whitespace-nowrap border-b px-3 py-2',
 }

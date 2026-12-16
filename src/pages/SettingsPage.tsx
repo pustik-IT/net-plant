@@ -101,7 +101,7 @@ export default function SettingsPage() {
           <CardHeader><CardTitle>Anggota tim</CardTitle><CardDescription>Admin: semua akses · Teknisi: tambah & ubah data · Viewer: hanya lihat</CardDescription></CardHeader>
           <CardContent>
             <div className={tableCls.wrap}>
-              <table className={tableCls.table}>
+              <table className={tableCls.tableActions}>
                 <thead>
                   <tr>
                     <th className={tableCls.th}>Nama</th>

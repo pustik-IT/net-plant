@@ -256,9 +256,16 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
       case 'select':
         if (onEmpty) select(null)
         break
-      case 'device':
-        if (canWrite) void actions.createDevice(newDeviceType, p)
+      case 'device': {
+        if (!canWrite) break
+        const placeId = useEditor.getState().placeDeviceId
+        const pending = placeId ? unplacedDevices.find((x) => x.id === placeId) : null
+        if (pending) {
+          void actions.placeDevice(pending, p)
+          useEditor.getState().setPlaceDevice(null)
+        } else void actions.createDevice(newDeviceType, p)
         break
+      }
       case 'cable':
         // klik pada ruangan/kabel lain tetap menambah titik; klik perangkat ditangani handleDeviceClick
         if (!canWrite) return

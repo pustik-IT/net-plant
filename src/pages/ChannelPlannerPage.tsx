@@ -166,7 +166,7 @@ export default function ChannelPlannerPage() {
                     <p className="text-sm text-muted-foreground">Tidak ada bentrok pada ambang {conflictThresholdM} m. 👍</p>
                   ) : (
                     <div className={tableCls.wrap}>
-                      <table className={tableCls.table}>
+                      <table className={tableCls.tableActions}>
                         <thead>
                           <tr>
                             <th className={tableCls.th}>AP A</th>
@@ -205,7 +205,7 @@ export default function ChannelPlannerPage() {
           </div>
 
           <div className={`${tableCls.wrap} mb-6`}>
-            <table className={tableCls.table}>
+            <table className={tableCls.tableActions}>
               <thead>
                 <tr>
                   <th className={tableCls.th}>Access point</th>

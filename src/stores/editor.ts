@@ -17,6 +17,9 @@ export type HistoryEntry = {
 type EditorState = {
   tool: Tool
   newDeviceType: Enums<'device_type'>
+  /** perangkat "belum ditempatkan" yang akan ditaruh di titik yang diketuk berikutnya (untuk layar sentuh) */
+  placeDeviceId: string | null
+  setPlaceDevice: (id: string | null) => void
   wallMaterial: Material
   setWallMaterial: (m: Material) => void
   selection: Selection
@@ -48,6 +51,8 @@ type EditorState = {
 export const useEditor = create<EditorState>((set, get) => ({
   tool: 'select',
   newDeviceType: 'access_point',
+  placeDeviceId: null,
+  setPlaceDevice: (placeDeviceId) => set({ placeDeviceId, tool: placeDeviceId ? 'device' : 'select', draft: [], draftFromDevice: null }),
   wallMaterial: 'brick',
   setWallMaterial: (wallMaterial) => set({ wallMaterial }),
   selection: null,
@@ -60,8 +65,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   draftFromDevice: null,
   past: [],
   future: [],
-  setTool: (tool) => set({ tool, draft: [], draftFromDevice: null }),
-  setNewDeviceType: (newDeviceType) => set({ newDeviceType, tool: 'device' }),
+  setTool: (tool) => set({ tool, draft: [], draftFromDevice: null, placeDeviceId: null }),
+  setNewDeviceType: (newDeviceType) => set({ newDeviceType, tool: 'device', placeDeviceId: null }),
   select: (selection) => set({ selection }),
   toggleLayer: (k) => set((s) => ({ layers: { ...s.layers, [k]: !s.layers[k] } })),
   setSnap: (snap) => set({ snap }),
