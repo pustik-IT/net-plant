@@ -11,7 +11,7 @@ const NAV = [
   { to: '/buildings', label: 'Gedung & Denah', icon: Building2 },
   { to: '/inventory', label: 'Inventaris', icon: Server },
   { to: '/channels', label: 'Channel Planner', icon: Radio },
-  { to: '/models', label: 'Katalog AP', icon: BookOpen },
+  { to: '/models', label: 'Katalog Perangkat', icon: BookOpen },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
 ]
 

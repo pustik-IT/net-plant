@@ -69,6 +69,79 @@ export type Database = {
         }
         Relationships: []
       }
+      network_models: {
+        Row: {
+          id: string
+          organization_id: string | null
+          device_type: Database['public']['Enums']['device_type']
+          brand: string
+          series: string | null
+          model: string
+          layer: string | null
+          ports_rj45: number | null
+          rj45_speed: string | null
+          ports_sfp: number | null
+          ports_sfp_plus: number | null
+          ports_hs: number | null
+          poe_ports: number | null
+          poe_budget_w: number | null
+          switching_capacity_gbps: number | null
+          form_factor: string | null
+          max_users: number | null
+          datasheet_url: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string | null
+          device_type: Database['public']['Enums']['device_type']
+          brand: string
+          series?: string | null
+          model: string
+          layer?: string | null
+          ports_rj45?: number | null
+          rj45_speed?: string | null
+          ports_sfp?: number | null
+          ports_sfp_plus?: number | null
+          ports_hs?: number | null
+          poe_ports?: number | null
+          poe_budget_w?: number | null
+          switching_capacity_gbps?: number | null
+          form_factor?: string | null
+          max_users?: number | null
+          datasheet_url?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string | null
+          device_type?: Database['public']['Enums']['device_type']
+          brand?: string
+          series?: string | null
+          model?: string
+          layer?: string | null
+          ports_rj45?: number | null
+          rj45_speed?: string | null
+          ports_sfp?: number | null
+          ports_sfp_plus?: number | null
+          ports_hs?: number | null
+          poe_ports?: number | null
+          poe_budget_w?: number | null
+          switching_capacity_gbps?: number | null
+          form_factor?: string | null
+          max_users?: number | null
+          datasheet_url?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ap_radios: {
         Row: {
           antenna_gain_dbi: number | null
@@ -257,6 +330,7 @@ export type Database = {
       devices: {
         Row: {
           ap_model_id: string | null
+          network_model_id: string | null
           brand: string | null
           coverage_mode: Database['public']['Enums']['coverage_mode']
           coverage_radius_m: number
@@ -284,6 +358,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ap_model_id?: string | null
+          network_model_id?: string | null
           brand?: string | null
           coverage_mode?: Database['public']['Enums']['coverage_mode']
           coverage_radius_m?: number
@@ -310,6 +385,7 @@ export type Database = {
         }
         Update: {
           ap_model_id?: string | null
+          network_model_id?: string | null
           brand?: string | null
           coverage_mode?: Database['public']['Enums']['coverage_mode']
           coverage_radius_m?: number

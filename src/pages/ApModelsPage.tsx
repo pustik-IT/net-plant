@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Copy, ExternalLink, Pencil, Plus, Search, Trash2, Wifi } from 'lucide-react'
-import { PageContainer } from '@/components/layout/AppLayout'
-import { EmptyState, PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
+import { EmptyState, PageLoader, tableCls } from '@/components/ui/misc'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
@@ -83,7 +82,7 @@ const band = (tx: number | null, gain: number | null) =>
     </span>
   )
 
-export default function ApModelsPage() {
+export function ApModelsSection() {
   const { canWrite, isAdmin } = useAuth()
   const models = useApModels()
   const devices = useDevices()
@@ -107,12 +106,7 @@ export default function ApModelsPage() {
   }, [models.data, q, brand, std])
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="Katalog Model AP"
-        description="Spesifikasi radio tiap model access point. Dipakai untuk menghitung coverage sinyal di denah."
-        actions={canWrite && <Button onClick={() => setEditing({ model: null })}><Plus /> Tambah model</Button>}
-      />
+    <>
       {models.isLoading ? (
         <PageLoader />
       ) : !models.data?.length ? (
@@ -133,6 +127,7 @@ export default function ApModelsPage() {
             {stds.map((b) => <option key={b} value={b}>{b}</option>)}
           </Select>
           <span className="text-xs text-muted-foreground">{rows.length} dari {models.data.length} model</span>
+          {canWrite && <Button className="ml-auto" onClick={() => setEditing({ model: null })}><Plus /> Tambah model AP</Button>}
         </div>
         <div className={tableCls.wrap}>
           <table className={tableCls.table}>
@@ -163,7 +158,7 @@ export default function ApModelsPage() {
                           </a>
                         )}
                       </div>
-                      {m.notes && <div className="mt-0.5 max-w-xs text-xs text-muted-foreground">{m.notes}</div>}
+                      {m.notes && <div className="mt-0.5 max-w-xs whitespace-normal text-xs text-muted-foreground">{m.notes}</div>}
                     </td>
                     <td className={tableCls.td}>{m.wifi_standard ?? '—'}</td>
                     <td className={tableCls.td}>{band(m.max_tx_24, m.gain_24)}</td>
@@ -217,6 +212,6 @@ export default function ApModelsPage() {
           }
         }}
       />
-    </PageContainer>
+    </>
   )
 }

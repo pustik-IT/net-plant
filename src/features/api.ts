@@ -339,3 +339,37 @@ export function useDeleteApModel() {
     },
   })
 }
+
+// ---------------- Katalog model switch & router ----------------
+export type NetworkModel = Tables<'network_models'>
+
+export function useNetworkModels() {
+  return useQuery({
+    queryKey: ['network_models'],
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      unwrap(await supabase.from('network_models').select('*').order('brand').order('device_type').order('model')),
+  })
+}
+
+export function useSaveNetworkModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'network_models'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('network_models').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('network_models').insert(values).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['network_models'] }),
+  })
+}
+
+export function useDeleteNetworkModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('network_models').delete().eq('id', id).select()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['network_models'] })
+      qc.invalidateQueries({ queryKey: keys.devices })
+    },
+  })
+}

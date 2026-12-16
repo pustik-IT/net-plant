@@ -61,6 +61,7 @@ export const deviceSchema = z.object({
   coverage_radius_m: z.coerce.number().positive('Harus > 0').max(200),
   coverage_mode: z.enum(['auto', 'manual']).default('auto'),
   ap_model_id: optionalText,
+  network_model_id: optionalText,
   notes: optionalText,
 })
 export type DeviceFormInput = z.input<typeof deviceSchema>

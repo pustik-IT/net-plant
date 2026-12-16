@@ -79,3 +79,12 @@ update public.devices d set ap_model_id = m.id
 from public.ap_models m
 where d.type = 'access_point' and d.ap_model_id is null and m.organization_id is null
   and lower(d.brand) = lower(m.brand) and lower(d.model) = lower(m.model);
+
+-- Hubungkan switch/router contoh ke katalog network_models (dibuat oleh migrasi network_models_catalog)
+update public.devices d set network_model_id = m.id
+from public.network_models m
+where d.type in ('switch', 'router') and d.network_model_id is null and m.organization_id is null
+  and m.device_type = d.type and lower(d.brand) = lower(m.brand)
+  and (lower(d.model) = lower(m.model)
+       or lower(m.model) = 'tl-' || lower(d.model) or lower(d.model) = 'tl-' || lower(m.model)
+       or (length(d.model) >= 8 and lower(m.model) like lower(d.model) || '%'));

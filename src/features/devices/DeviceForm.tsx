@@ -5,11 +5,12 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useApModels, useFloors, useRooms, useSaveDevice, type Device } from '@/features/api'
+import { useApModels, useFloors, useNetworkModels, useRooms, useSaveDevice, type Device } from '@/features/api'
 import { deviceSchema, type DeviceFormInput, type DeviceFormValues } from '@/lib/validators'
 import { DEVICE_TYPE_LABEL, MOUNT_LABEL, STATUS_LABEL } from '@/lib/constants'
 import { Constants, type TablesUpdate } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
+import { portSummary } from '@/lib/networkModels'
 
 type Props = {
   device?: Device | null
@@ -37,6 +38,7 @@ function toFormValues(d?: Partial<Device> | null): DeviceFormInput {
     coverage_radius_m: d?.coverage_radius_m ?? 12,
     coverage_mode: d?.coverage_mode ?? 'auto',
     ap_model_id: d?.ap_model_id ?? '',
+    network_model_id: d?.network_model_id ?? '',
     notes: d?.notes ?? '',
   }
 }
@@ -46,6 +48,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
   const save = useSaveDevice()
   const floors = useFloors()
   const models = useApModels()
+  const netModels = useNetworkModels()
   const form = useForm<DeviceFormInput, unknown, DeviceFormValues>({
     resolver: zodResolver(deviceSchema),
     defaultValues: toFormValues({ ...defaults, ...device } as Device),
@@ -54,6 +57,10 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
   const floorId = watch('floor_id') || ''
   const type = watch('type')
   const coverageMode = watch('coverage_mode')
+  const netModelId = watch('network_model_id')
+  const isNet = type === 'switch' || type === 'router'
+  const netOptions = (netModels.data ?? []).filter((m) => m.device_type === type)
+  const selectedNet = netOptions.find((m) => m.id === netModelId)
   const rooms = useRooms(floorId)
 
   useEffect(() => {
@@ -69,6 +76,7 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
         floor_id: values.floor_id || null,
         room_id: values.room_id || null,
         ap_model_id: values.type === 'access_point' ? values.ap_model_id || null : null,
+        network_model_id: values.type === 'switch' || values.type === 'router' ? values.network_model_id || null : null,
       }
       if (!device && defaults) {
         payload.pos_x = defaults.pos_x ?? null
@@ -146,6 +154,38 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
                 </optgroup>
               ))}
             </Select>
+          </Field>
+        )}
+        {isNet && (
+          <Field label={`Model ${type === 'switch' ? 'switch' : 'router'} (katalog)`} className={compact ? '' : 'sm:col-span-2'}>
+            <Select
+              {...register('network_model_id', {
+                onChange: (e) => {
+                  const m = netOptions.find((x) => x.id === e.target.value)
+                  if (m) {
+                    setValue('brand', m.brand)
+                    setValue('model', m.model)
+                  }
+                },
+              })}
+            >
+              <option value="">— Tidak dari katalog —</option>
+              {Object.entries(
+                netOptions.reduce<Record<string, typeof netOptions>>((acc, m) => {
+                  ;(acc[m.brand] ??= []).push(m)
+                  return acc
+                }, {}),
+              ).map(([b, list]) => (
+                <optgroup key={b} label={b}>
+                  {list.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.model}{m.layer ? ` · ${m.layer}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+            {selectedNet && <p className="mt-1 text-xs text-muted-foreground">{portSummary(selectedNet)}</p>}
           </Field>
         )}
         <Field label="Merek">
