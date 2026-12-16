@@ -30,6 +30,7 @@ Dibangun dengan React + TypeScript + Konva, dengan backend Supabase (Postgres, A
 - **IP, VLAN & SSID** (menu *IP & VLAN*): VLAN dengan subnet CIDR, gateway & rentang DHCP (divalidasi di database), pemakaian IP statis per subnet, IP bebas berikutnya, daftar perangkat yang IP-nya di luar semua subnet, SSID ↔ VLAN/band/keamanan, dan mode VLAN per port (access/trunk, PVID, VLAN tagged). Form perangkat menampilkan VLAN dari IP yang diketik.
 - **Perawatan & garansi**: tab *Perawatan* di detail perangkat untuk mencatat perbaikan, penggantian, upgrade firmware (versi firmware perangkat ikut diperbarui otomatis), inspeksi, dll. beserta biaya, downtime, dan jadwal berikutnya. Tanggal garansi & akhir dukungan vendor (EoL) per perangkat. Dashboard menampilkan pengingat: garansi habis/≤ 90 hari, EoL ≤ 180 hari, jadwal perawatan terlewat/≤ 30 hari.
 - **Topologi jaringan** (menu *Topologi*): diagram logis otomatis dari data kabel — router di puncak, lalu switch dan AP; patch panel dilipat menjadi tautan langsung ("via PP:5"), tautan cadangan/loop digambar putus-putus, label port di tiap tautan, filter per gedung, klik perangkat untuk detail, ekspor SVG.
+- **Status online/offline otomatis**: agen kecil `tools/netplant-agent.py` (Python 3, tanpa dependensi) dijalankan di komputer dalam jaringan lokal; tiap 5 menit melakukan ping ke IP perangkat dan melapor ke Edge Function `agent` memakai token agen (dibuat admin di Pengaturan, hanya hash SHA-256 yang disimpan, bisa dicabut). Opsional `--scan` mengunggah scan WiFi ke WiFi Analyzer. Status tampil di Dashboard (perangkat offline + terakhir terlihat), Inventaris, dan detail perangkat; riwayat online/offline dicatat hanya saat status berubah. Server cloud tidak bisa menjangkau IP lokal, karena itu dipakai agen.
 - **Label QR**: cetak lembar label A4 (3 ukuran: 38×21, 50×30, 70×37 mm) untuk perangkat & kabel dari Inventaris, detail perangkat, atau panel kabel. QR membuka data perangkat (`/inventory?device=…`) atau kabel di denah (`/floors/…?cable=…`); bila belum login, setelah login pengguna langsung diarahkan ke tautan tersebut.
 - **Bentrok berbasis sinyal & rencana channel otomatis** (Channel Planner → pilih lantai): sinyal antar-AP diperkirakan dari link budget, lingkungan lantai dan dinding; dua AP bentrok bila frekuensinya bertumpuk dan saling terdengar ≥ −82 dBm. Rencana channel memakai pewarnaan graf greedy dengan memperhitungkan jaringan luar dari scan lantai, patuh regulasi Indonesia, dan bisa diterapkan sekaligus.
 - **WiFi Analyzer**: impor hasil scan lapangan dari aplikasi Android *WiFiAnalyzer* (Export), `netsh wlan show networks mode=bssid` (Windows), `nmcli` (Linux) atau CSV. Menampilkan grafik spektrum, status tiap channel (aman/sedang/padat), AP kita yang terganggu, dan rekomendasi channel per AP yang patuh regulasi Indonesia (2.4 GHz ch 1–13; 5 GHz ch 36–64 & 149–161; 6 GHz 5925–6425 MHz indoor). Browser tidak bisa memindai WiFi sendiri, jadi scan dilakukan dengan HP/laptop lalu hasilnya diunggah. Contoh berkas: `docs/contoh-scan/`.
@@ -68,6 +69,11 @@ npm run dev            # http://localhost:5173
 3. (Opsional) Isi data contoh: jalankan `supabase/seed.sql` di SQL Editor. Seed membuat organisasi demo dengan **kode `DEMO2026`**.
 4. Di **Authentication → URL Configuration**, isi *Site URL* dan *Redirect URLs* dengan URL aplikasi (mis. `http://localhost:5173` dan URL GitHub Pages/Vercel Anda), agar magic link & konfirmasi email berfungsi.
 5. Salin *Project URL* dan *publishable/anon key* (Project Settings → API) ke `.env`.
+6. (Untuk pemantauan status) Deploy Edge Function agen — fungsi ini memakai token agennya sendiri, jadi verifikasi JWT dimatikan:
+   ```bash
+   npx supabase functions deploy agent --no-verify-jwt
+   ```
+   Lalu di aplikasi: **Pengaturan → Agen pemantau** → buat token, unduh `netplant-agent.py`, jalankan di komputer dalam jaringan lokal.
 
 ### Cara kerja estimasi coverage
 

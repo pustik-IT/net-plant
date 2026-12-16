@@ -1,13 +1,15 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertTriangle, Building2, Cable, CalendarClock, Layers, Radio, ShieldAlert, Wrench, Zap } from 'lucide-react'
+import { Activity, AlertTriangle, Building2, Cable, CalendarClock, Layers, Radio, ShieldAlert, Wrench, Zap } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { BarCard } from '@/components/charts/BarCard'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useBuildings, useCables, useChangeLogs, useDevices, useFloors, useMaintenanceSchedule } from '@/features/api'
+import { useBuildings, useCables, useChangeLogs, useDeviceMonitor, useDevices, useFloors, useMaintenanceSchedule } from '@/features/api'
+import { MonitorDot } from '@/features/monitor/MonitorDot'
+import { ago, monitorState } from '@/lib/monitor'
 import { findConflicts, type Band, type RadioForConflict } from '@/lib/channel-utils'
 import { DEVICE_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { useEditor } from '@/stores/editor'
@@ -36,7 +38,8 @@ export default function DashboardPage() {
   const navigate = useNavigate()
   const poe = usePoeBudgets()
   const schedule = useMaintenanceSchedule()
-  const { organization, profile } = useAuth()
+  const monitor = useDeviceMonitor()
+  const { organization, profile, isAdmin } = useAuth()
   const buildings = useBuildings()
   const floors = useFloors()
   const devices = useDevices()
@@ -89,6 +92,57 @@ export default function DashboardPage() {
         <BarCard title="Panjang kabel per jenis" data={stats.cableByType} unit=" m" />
         <BarCard title="Perangkat per tipe" description={stats.unplaced ? `${stats.unplaced} perangkat belum ditempatkan di denah` : undefined} data={stats.byType} unit=" unit" />
       </div>
+      {(() => {
+        const rows = (monitor.data ?? []).filter((m) => m.last_check_at)
+        const devById = new Map((devices.data ?? []).map((d) => [d.id, d]))
+        if (!rows.length) {
+          return isAdmin ? (
+            <Card className="mb-6 border-dashed">
+              <CardContent className="flex flex-wrap items-center gap-3 pt-4 text-sm">
+                <Activity className="size-5 text-muted-foreground" />
+                <span className="text-muted-foreground">Status online/offline perangkat belum dipantau. Pasang agen pemantau di jaringan lokal.</span>
+                <Link to="/settings#agen" className="text-primary hover:underline">Atur agen →</Link>
+              </CardContent>
+            </Card>
+          ) : null
+        }
+        const states = rows.map((r) => ({ r, s: monitorState(r) }))
+        const count = (k: string) => states.filter((x) => x.s === k).length
+        const offline = states.filter((x) => x.s === 'offline' && devById.has(x.r.device_id))
+        const stale = count('stale')
+        return (
+          <Card className="mb-6">
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2"><Activity className="size-4" /> Status jaringan</CardTitle>
+              <div className="flex flex-wrap gap-2 text-sm">
+                <Badge tone="green">{count('online')} online</Badge>
+                <Badge tone={offline.length ? 'red' : 'gray'}>{offline.length} offline</Badge>
+                {stale > 0 && <Badge tone="yellow">{stale} tidak dilaporkan</Badge>}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {offline.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Semua perangkat yang dipantau merespons.{stale ? ' Sebagian laporan sudah basi — periksa apakah agen masih berjalan.' : ''}</p>
+              ) : (
+                <ul className="divide-y text-sm">
+                  {offline.map(({ r }) => {
+                    const d = devById.get(r.device_id)!
+                    return (
+                      <li key={r.device_id} className="flex cursor-pointer flex-wrap items-center gap-2 py-2 hover:bg-muted/40" onClick={() => navigate(`/inventory?device=${d.id}`)}>
+                        <MonitorDot row={r} showText={false} />
+                        <b>{d.name}</b>
+                        <span className="font-mono text-xs text-muted-foreground">{String(d.ip_address ?? '')}</span>
+                        <span className="text-muted-foreground">{[d.floors?.buildings?.name, d.floors?.name, d.rooms?.name].filter(Boolean).join(' · ')}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">terakhir terlihat {ago(r.last_seen_at)}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        )
+      })()}
       {poe.data.length > 0 && (
         <Card className="mb-6">
           <CardHeader><CardTitle className="flex items-center gap-2"><Zap className="size-4" /> Pemakaian PoE per switch</CardTitle></CardHeader>

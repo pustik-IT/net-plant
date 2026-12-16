@@ -8,6 +8,102 @@ export type Database = {
   }
   public: {
     Tables: {
+      device_status_events: {
+        Row: {
+          id: number
+          organization_id: string
+          device_id: string
+          online: boolean
+          at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          organization_id?: string
+          device_id: string
+          online: boolean
+          at?: string
+        }
+        Update: {
+          id?: number
+          organization_id?: string
+          device_id?: string
+          online?: boolean
+          at?: string
+        }
+        Relationships: []
+      }
+      device_monitor: {
+        Row: {
+          device_id: string
+          organization_id: string
+          enabled: boolean
+          online: boolean | null
+          rtt_ms: number | null
+          last_check_at: string | null
+          last_seen_at: string | null
+          agent_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          device_id: string
+          organization_id?: string
+          enabled?: boolean
+          online?: boolean | null
+          rtt_ms?: number | null
+          last_check_at?: string | null
+          last_seen_at?: string | null
+          agent_id?: string | null
+        }
+        Update: {
+          device_id?: string
+          organization_id?: string
+          enabled?: boolean
+          online?: boolean | null
+          rtt_ms?: number | null
+          last_check_at?: string | null
+          last_seen_at?: string | null
+          agent_id?: string | null
+        }
+        Relationships: []
+      }
+      agent_tokens: {
+        Row: {
+          id: string
+          organization_id: string
+          name: string
+          token_hash: string
+          token_hint: string | null
+          created_by: string | null
+          created_at: string
+          last_used_at: string | null
+          revoked_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          name: string
+          token_hash: string
+          token_hint?: string | null
+          created_by?: string | null
+          created_at?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          name?: string
+          token_hash?: string
+          token_hint?: string | null
+          created_by?: string | null
+          created_at?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
       maintenance_logs: {
         Row: {
           id: string

@@ -4,7 +4,9 @@ import { MapPin, QrCode } from 'lucide-react'
 import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Tabs } from '@/components/ui/misc'
-import { useChangeLogs, type DeviceWithRelations } from '@/features/api'
+import { useChangeLogs, useDeviceMonitor, useSetMonitoring, type DeviceWithRelations } from '@/features/api'
+import { MonitorDot } from '@/features/monitor/MonitorDot'
+import { useAuth } from '@/features/auth/AuthProvider'
 import { DeviceForm } from './DeviceForm'
 import { RadioEditor } from './RadioEditor'
 import { DevicePhoto } from './DevicePhoto'
@@ -53,6 +55,9 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('detail')
   const [labelOpen, setLabelOpen] = useState(false)
+  const monitor = useDeviceMonitor()
+  const setMonitoring = useSetMonitoring()
+  const { canWrite } = useAuth()
   const models = useModelMap()
   if (!device) return null
   const isAp = device.type === 'access_point'
@@ -71,7 +76,20 @@ export function DeviceDetailDialog({ device, onClose }: { device: DeviceWithRela
             { value: 'riwayat', label: 'Log perubahan' },
           ]}
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {device.ip_address && (() => {
+            const row = monitor.data?.find((m) => m.device_id === device.id)
+            return (
+              <span className="flex items-center gap-2 rounded-md border px-2 py-1">
+                <MonitorDot row={row} />
+                {canWrite && (
+                  <label className="flex items-center gap-1 text-xs text-muted-foreground" title="Dipantau agen">
+                    <input type="checkbox" checked={row?.enabled ?? true} disabled={setMonitoring.isPending} onChange={(e) => setMonitoring.mutate({ deviceId: device.id, enabled: e.target.checked })} /> pantau
+                  </label>
+                )}
+              </span>
+            )
+          })()}
           <Button size="sm" variant="outline" onClick={() => setLabelOpen(true)}><QrCode /> Label QR</Button>
           {device.floor_id && (
             <Button size="sm" variant="outline" onClick={() => navigate(`/floors/${device.floor_id}?highlight=${device.id}`)}>

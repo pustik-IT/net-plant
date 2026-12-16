@@ -580,3 +580,64 @@ export function useDeleteMaintenance() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['maintenance'] }),
   })
 }
+
+// ---------------- Pemantauan (agen) ----------------
+export type AgentToken = Omit<Tables<'agent_tokens'>, 'token_hash'>
+export type DeviceMonitor = Tables<'device_monitor'>
+const AGENT_COLS = 'id, organization_id, name, token_hint, created_by, created_at, last_used_at, revoked_at'
+
+export function useAgentTokens(enabled = true) {
+  return useQuery({
+    queryKey: ['agent_tokens'],
+    enabled,
+    queryFn: async () => unwrap(await supabase.from('agent_tokens').select(AGENT_COLS).order('created_at', { ascending: false })) as AgentToken[],
+  })
+}
+
+/** Simpan token baru (hanya hash). Token asli dikembalikan sekali untuk ditampilkan. */
+export function useCreateAgentToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ name, tokenHash, hint }: { name: string; tokenHash: string; hint: string }) =>
+      unwrap(await supabase.from('agent_tokens').insert({ name, token_hash: tokenHash, token_hint: hint }).select(AGENT_COLS).single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['agent_tokens'] }),
+  })
+}
+
+export function useRevokeAgentToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('agent_tokens').update({ revoked_at: new Date().toISOString() }).eq('id', id).select(AGENT_COLS)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['agent_tokens'] }),
+  })
+}
+
+export function useDeviceMonitor() {
+  const qc = useQueryClient()
+  useEffect(() => {
+    const channel = supabase
+      .channel('device-monitor')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'device_monitor' }, () => qc.invalidateQueries({ queryKey: ['device_monitor'] }))
+      .subscribe()
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [qc])
+  return useQuery({
+    queryKey: ['device_monitor'],
+    refetchInterval: 60_000, // status "basi" ikut diperbarui walau tidak ada laporan baru
+    queryFn: async () => unwrap(await supabase.from('device_monitor').select('*')),
+  })
+}
+
+export function useSetMonitoring() {
+  const qc = useQueryClient()
+  return useMutation({
+    // update dulu, insert bila belum ada (pengguna hanya punya hak kolom `enabled`, jadi upsert tidak dipakai)
+    mutationFn: async ({ deviceId, enabled }: { deviceId: string; enabled: boolean }) => {
+      const upd = unwrap(await supabase.from('device_monitor').update({ enabled }).eq('device_id', deviceId).select('device_id'))
+      if (!upd.length) unwrap(await supabase.from('device_monitor').insert({ device_id: deviceId, enabled }).select('device_id'))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['device_monitor'] }),
+  })
+}

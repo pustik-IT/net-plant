@@ -9,11 +9,12 @@ import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { Input, Select } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useBuildings, useDeleteDevice, useDevices, useFloors, type DeviceWithRelations } from '@/features/api'
+import { useBuildings, useDeleteDevice, useDeviceMonitor, useDevices, useFloors, type DeviceWithRelations } from '@/features/api'
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { DeviceDetailDialog } from '@/features/devices/DeviceDetailDialog'
 import { ImportDialog } from '@/features/devices/ImportDialog'
 import { LabelsDialog } from '@/features/labels/LabelsDialog'
+import { MonitorDot } from '@/features/monitor/MonitorDot'
 import { DEVICE_TYPE_COLOR, DEVICE_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { exportInventoryCsv, exportInventoryXlsx } from '@/lib/exporters'
 import { Constants } from '@/types/database.types'
@@ -37,6 +38,8 @@ export default function InventoryPage() {
   const navigate = useNavigate()
   const { canWrite, isAdmin } = useAuth()
   const devices = useDevices()
+  const monitor = useDeviceMonitor()
+  const monMap = new Map((monitor.data ?? []).map((m) => [m.device_id, m]))
   const buildings = useBuildings()
   const floors = useFloors()
   const del = useDeleteDevice()
@@ -180,6 +183,7 @@ export default function InventoryPage() {
                   <Th k="location">Lokasi</Th>
                   <th className={tableCls.th}>Channel</th>
                   <Th k="status">Status</Th>
+                  <th className={tableCls.th}>Jaringan</th>
                   <th className={tableCls.th} />
                 </tr>
               </thead>
@@ -205,6 +209,7 @@ export default function InventoryPage() {
                       </div>
                     </td>
                     <td className={tableCls.td}><Badge tone={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge></td>
+                    <td className={tableCls.td}>{d.ip_address ? <MonitorDot row={monMap.get(d.id)} /> : <span className="text-xs text-muted-foreground">—</span>}</td>
                     <td className={`${tableCls.td} text-right`} onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end">
                         {d.floor_id && (
