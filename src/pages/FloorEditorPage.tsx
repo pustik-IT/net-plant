@@ -4,16 +4,16 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   ArrowLeft, Cable as CableIcon, Check, Download, FileText, Hand, Loader2, Magnet, Maximize, MousePointer2, Redo2,
-  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft,
+  Ruler, Scaling, Square, Undo2, ZoomIn, ZoomOut, PanelLeft, BrickWall,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { PageLoader } from '@/components/ui/misc'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCables, useDevices, useFloor, useFloorRealtime, useRooms, useSaveFloor } from '@/features/api'
+import { useCables, useDevices, useFloor, useFloorRealtime, useRooms, useSaveFloor, useWalls } from '@/features/api'
 import { FloorCanvas, type FloorCanvasHandle } from '@/features/editor/FloorCanvas'
 import { useFloorActions, useSavingState } from '@/features/editor/actions'
-import { CablePanel, CalibrateDialog, DevicePanel, NewCableDialog, NewRoomDialog, RoomPanel } from '@/features/editor/Panels'
+import { CablePanel, CalibrateDialog, DevicePanel, NewCableDialog, NewRoomDialog, RoomPanel, WallPanel } from '@/features/editor/Panels'
 import { useEditor, type ColorMode, type LayerKey, type Tool } from '@/stores/editor'
 import { signedUrl } from '@/lib/storage'
 import { CABLE_COLOR, DEVICE_TYPE_COLOR, DEVICE_TYPE_LABEL, STATUS_COLOR, STATUS_LABEL } from '@/lib/constants'
@@ -25,11 +25,13 @@ import { Constants, type Enums } from '@/types/database.types'
 import { ENVIRONMENTS, SIGNAL_LEVELS, type Environment } from '@/lib/coverage'
 import { useModelMap } from '@/features/coverage/useCoverage'
 import { useCoverageSettings } from '@/stores/coverage'
+import { MATERIALS, type Material } from '@/lib/walls'
 
 const TOOLS: { tool: Tool; label: string; icon: typeof Hand; key: string; write?: boolean }[] = [
   { tool: 'select', label: 'Pilih / geser', icon: MousePointer2, key: 'V' },
   { tool: 'cable', label: 'Gambar kabel', icon: CableIcon, key: 'C', write: true },
   { tool: 'room', label: 'Gambar ruangan', icon: Square, key: 'R', write: true },
+  { tool: 'wall', label: 'Gambar dinding', icon: BrickWall, key: 'W', write: true },
   { tool: 'measure', label: 'Ukur jarak', icon: Ruler, key: 'M' },
   { tool: 'calibrate', label: 'Kalibrasi skala', icon: Scaling, key: 'K', write: true },
 ]
@@ -39,11 +41,12 @@ const TOOL_HINT: Record<Tool, string> = {
   device: 'Klik di denah untuk menaruh perangkat baru, atau seret dari panel kiri.',
   cable: 'Klik perangkat asal → klik titik belok → klik perangkat tujuan. Klik ganda untuk selesai tanpa tujuan. Esc untuk batal.',
   room: 'Klik sudut-sudut ruangan. Klik titik pertama atau klik ganda untuk menutup. Esc untuk batal.',
+  wall: 'Pilih material, klik titik-titik sepanjang dinding, klik ganda untuk selesai. Dinding dipakai menghitung redaman sinyal. Esc untuk batal.',
   measure: 'Klik dua titik untuk mengukur jarak.',
   calibrate: 'Klik dua titik yang jarak sebenarnya Anda ketahui (mis. panjang dinding).',
 }
 
-const LAYER_LABEL: Record<LayerKey, string> = { rooms: 'Ruangan', devices: 'Perangkat', cables: 'Kabel', labels: 'Label', coverage: 'Coverage AP' }
+const LAYER_LABEL: Record<LayerKey, string> = { rooms: 'Ruangan', walls: 'Dinding', devices: 'Perangkat', cables: 'Kabel', labels: 'Label', coverage: 'Coverage AP' }
 
 export default function FloorEditorPage() {
   const { floorId = '' } = useParams()
@@ -90,6 +93,23 @@ export default function FloorEditorPage() {
   )
   const cables = useMemo(() => cablesQ.data ?? [], [cablesQ.data])
   const rooms = useMemo(() => roomsQ.data ?? [], [roomsQ.data])
+  const wallsQ = useWalls(floorId)
+  const walls = useMemo(() => wallsQ.data ?? [], [wallsQ.data])
+
+  // Dinding pertama digambar → tawarkan mode "Dinding digambar" agar redaman tidak dihitung dua kali
+  const prevWalls = useRef<number | null>(null)
+  useEffect(() => {
+    if (!wallsQ.isSuccess) return
+    const env = floorQ.data?.environment
+    if (prevWalls.current === 0 && walls.length > 0 && env && env !== 'walls' && canWrite) {
+      toast('Dinding pertama digambar', {
+        description: 'Gunakan lingkungan "Dinding digambar" agar redaman dihitung dari dinding, bukan perkiraan umum.',
+        action: { label: 'Gunakan', onClick: () => saveFloor.mutate({ id: floorId, environment: 'walls' }) },
+        duration: 10000,
+      })
+    }
+    prevWalls.current = walls.length
+  }, [walls.length, wallsQ.isSuccess, floorQ.data?.environment, floorId, canWrite, saveFloor])
   const actions = useFloorActions(
     floor ?? ({ id: floorId, name: '', scale_px_per_m: 20 } as never),
     devices,
@@ -138,6 +158,9 @@ export default function FloorEditorPage() {
         } else if (selection.kind === 'cable') {
           const c = cables.find((x) => x.id === selection.id)
           if (c) void actions.deleteCable(c)
+        } else if (selection.kind === 'wall') {
+          const w = walls.find((x) => x.id === selection.id)
+          if (w) void actions.deleteWall(w)
         }
       } else if (!mod) {
         const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase())
@@ -148,7 +171,7 @@ export default function FloorEditorPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canWrite, undo, redo, resetDraft, select, selection, devices, cables, actions, setTool, setNewDeviceType])
+  }, [canWrite, undo, redo, resetDraft, select, selection, devices, cables, walls, actions, setTool, setNewDeviceType])
 
   if (floorQ.isLoading || devicesQ.isLoading) return <PageLoader />
   if (!floor) return <div className="p-6 text-sm text-destructive">Lantai tidak ditemukan.</div>
@@ -156,6 +179,7 @@ export default function FloorEditorPage() {
   const selDevice = selection?.kind === 'device' ? devices.find((d) => d.id === selection.id) : undefined
   const selCable = selection?.kind === 'cable' ? cables.find((c) => c.id === selection.id) : undefined
   const selRoom = selection?.kind === 'room' ? rooms.find((r) => r.id === selection.id) : undefined
+  const selWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined
   const totalCable = cables.reduce((s, c) => s + Number(c.length_m ?? 0), 0)
 
   function exportPng() {
@@ -229,6 +253,13 @@ export default function FloorEditorPage() {
         <Select value={String(gridM)} onChange={(e) => setGridM(Number(e.target.value))} className="h-8 w-[5.5rem] text-xs" title="Ukuran grid snap">
           {[0.25, 0.5, 1, 2].map((g) => <option key={g} value={g}>{g} m</option>)}
         </Select>
+        {tool === 'wall' && (
+          <Select value={ed.wallMaterial} onChange={(e) => ed.setWallMaterial(e.target.value as Material)} className="h-8 w-48 text-xs" title="Material dinding">
+            {(Object.keys(MATERIALS) as Material[]).map((m) => (
+              <option key={m} value={m}>{MATERIALS[m].label} (−{MATERIALS[m].loss['2.4GHz']}/{MATERIALS[m].loss['5GHz']} dB)</option>
+            ))}
+          </Select>
+        )}
         <Select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)} className="h-8 w-56 text-xs" title="Mode warna">
           <option value="status">Warna: tipe perangkat</option>
           <option value="2.4GHz">Warna per channel 2.4 GHz</option>
@@ -345,6 +376,7 @@ export default function FloorEditorPage() {
                 <dt className="text-muted-foreground">Access point</dt><dd className="text-right">{devices.filter((d) => d.type === 'access_point').length}</dd>
                 <dt className="text-muted-foreground">Kabel</dt><dd className="text-right">{cables.length} · {totalCable.toFixed(1)} m</dd>
                 <dt className="text-muted-foreground">Ruangan</dt><dd className="text-right">{rooms.length}</dd>
+                <dt className="text-muted-foreground">Dinding</dt><dd className="text-right">{walls.length}</dd>
                 <dt className="text-muted-foreground">Bentrok channel</dt>
                 <dd className={cn('text-right', conflictCount ? 'font-semibold text-destructive' : '')}>{conflictCount}</dd>
               </dl>
@@ -372,6 +404,11 @@ export default function FloorEditorPage() {
                   </div>
                 ))}
                 <div className="flex items-center gap-2"><span className="size-3 rounded-full border-2 border-dashed border-red-600" /> Bentrok channel</div>
+                {walls.length > 0 && (Object.keys(MATERIALS) as Material[]).filter((m) => walls.some((w) => w.material === m)).map((m) => (
+                  <div key={m} className="flex items-center gap-2">
+                    <span className="h-1.5 w-5 rounded-full" style={{ background: MATERIALS[m].color }} /> Dinding {MATERIALS[m].label.toLowerCase()} (−{MATERIALS[m].loss['2.4GHz']}/{MATERIALS[m].loss['5GHz']} dB)
+                  </div>
+                ))}
               </div>
             </section>
           </aside>
@@ -386,6 +423,7 @@ export default function FloorEditorPage() {
             devices={devices}
             cables={cables}
             rooms={rooms}
+            walls={walls}
             canWrite={canWrite}
             actions={actions}
             highlightId={highlightId}
@@ -401,11 +439,12 @@ export default function FloorEditorPage() {
         </div>
 
         {/* Panel kanan */}
-        {(selDevice || selCable || selRoom) && (
+        {(selDevice || selCable || selRoom || selWall) && (
           <aside className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-card shadow-xl md:static md:w-96 md:shadow-none">
             {selDevice && <DevicePanel device={selDevice} actions={actions} conflictedRadioIds={conflictRadioIds} environment={environment} onClose={() => select(null)} />}
             {selCable && <CablePanel cable={selCable} devices={devices} actions={actions} onClose={() => select(null)} />}
             {selRoom && <RoomPanel room={selRoom} actions={actions} onClose={() => select(null)} />}
+            {selWall && <WallPanel wall={selWall} scale={Number(floor.scale_px_per_m)} actions={actions} onClose={() => select(null)} />}
           </aside>
         )}
       </div>

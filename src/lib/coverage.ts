@@ -15,7 +15,7 @@ import { centerFrequency, type Band } from './channel-utils'
  * Hasilnya ESTIMASI perencanaan; validasi dengan site survey.
  */
 
-export type Environment = 'open' | 'office' | 'dense'
+export type Environment = 'open' | 'office' | 'dense' | 'walls'
 
 export const ENVIRONMENTS: Record<Environment, { label: string; description: string; N: Record<Band, number> }> = {
   open: {
@@ -32,6 +32,11 @@ export const ENVIRONMENTS: Record<Environment, { label: string; description: str
     label: 'Padat',
     description: 'Banyak dinding bata/beton, ruang kelas berderet',
     N: { '2.4GHz': 35, '5GHz': 36, '6GHz': 36 },
+  },
+  walls: {
+    label: 'Dinding digambar',
+    description: 'Redaman dihitung per dinding yang digambar di denah (jarak ≈ ruang bebas)',
+    N: { '2.4GHz': 20, '5GHz': 20, '6GHz': 20 },
   },
 }
 

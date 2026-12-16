@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import type { Enums } from '@/types/database.types'
 import type { Point } from '@/lib/geometry'
+import type { Material } from '@/lib/walls'
 
-export type Tool = 'select' | 'device' | 'cable' | 'room' | 'measure' | 'calibrate'
-export type Selection = { kind: 'device' | 'cable' | 'room'; id: string } | null
+export type Tool = 'select' | 'device' | 'cable' | 'room' | 'wall' | 'measure' | 'calibrate'
+export type Selection = { kind: 'device' | 'cable' | 'room' | 'wall'; id: string } | null
 export type ColorMode = 'status' | '2.4GHz' | '5GHz' | '6GHz'
-export type LayerKey = 'rooms' | 'devices' | 'cables' | 'labels' | 'coverage'
+export type LayerKey = 'rooms' | 'walls' | 'devices' | 'cables' | 'labels' | 'coverage'
 
 export type HistoryEntry = {
   label: string
@@ -16,6 +17,8 @@ export type HistoryEntry = {
 type EditorState = {
   tool: Tool
   newDeviceType: Enums<'device_type'>
+  wallMaterial: Material
+  setWallMaterial: (m: Material) => void
   selection: Selection
   layers: Record<LayerKey, boolean>
   snap: boolean
@@ -45,8 +48,10 @@ type EditorState = {
 export const useEditor = create<EditorState>((set, get) => ({
   tool: 'select',
   newDeviceType: 'access_point',
+  wallMaterial: 'brick',
+  setWallMaterial: (wallMaterial) => set({ wallMaterial }),
   selection: null,
-  layers: { rooms: true, devices: true, cables: true, labels: true, coverage: false },
+  layers: { rooms: true, walls: true, devices: true, cables: true, labels: true, coverage: false },
   snap: true,
   gridM: 0.5,
   colorMode: 'status',

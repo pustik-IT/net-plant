@@ -6,12 +6,13 @@ import { useEditor } from '@/stores/editor'
 import { distance, flatten, pxToMeters, snapPoint, toPoints, type Point } from '@/lib/geometry'
 import { channelColor, type Band } from '@/lib/channel-utils'
 import { CABLE_COLOR, DEVICE_TYPE_COLOR, DEVICE_TYPE_SHORT, STATUS_COLOR } from '@/lib/constants'
-import type { Cable, DeviceWithRelations, Floor, Room } from '@/features/api'
+import type { Cable, DeviceWithRelations, Floor, Room, Wall } from '@/features/api'
 import type { FloorActions } from './actions'
 import type { Enums } from '@/types/database.types'
 import type { ApModel } from '@/features/api'
 import { SIGNAL_LEVELS, rssiAt, type CoverageResult, type Environment } from '@/lib/coverage'
 import { coverageFor } from '@/features/coverage/useCoverage'
+import { MATERIALS, isMaterial, wallLoss, wallSegments } from '@/lib/walls'
 
 export type FloorCanvasHandle = {
   fit: () => void
@@ -26,6 +27,7 @@ type Props = {
   devices: DeviceWithRelations[]
   cables: Cable[]
   rooms: Room[]
+  walls: Wall[]
   canWrite: boolean
   actions: FloorActions
   highlightId?: string | null
@@ -53,7 +55,8 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   const [anchorEdit, setAnchorEdit] = useState<{ id: string; pts: Point[] } | null>(null)
   const [image] = useImage(imageUrl ?? '', 'anonymous')
 
-  const { tool, selection, select, layers, snap, gridM, colorMode, draft, setDraft, resetDraft, newDeviceType } = useEditor()
+  const { tool, selection, select, layers, snap, gridM, colorMode, draft, setDraft, resetDraft, newDeviceType, wallMaterial } = useEditor()
+  const walls = props.walls
 
   const W = Number(floor.width_m) * Number(floor.scale_px_per_m)
   const H = Number(floor.height_m) * Number(floor.scale_px_per_m)
@@ -181,6 +184,50 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
     [placed, props.modelMap, props.coverageBand, props.environment],
   )
 
+  const segments = useMemo(
+    () => wallSegments(walls.map((w) => ({ points: toPoints(w.points), material: isMaterial(w.material) ? w.material : 'brick' }))),
+    [walls],
+  )
+
+  /**
+   * Heatmap dihitung sekali ke kanvas tersembunyi (1 piksel = 1 sel), lalu digambar sebagai gambar.
+   * Tiap sel = sinyal terkuat dari AP mana pun, dikurangi redaman dinding yang ditembus.
+   */
+  const heatmap = useMemo(() => {
+    if (!layers.coverage || colorMode !== 'status' || !W || !H) return null
+    const sources = coverages.flatMap((c) =>
+      c.cov.mode === 'auto' ? [{ x: c.x, y: c.y, eirp: c.cov.budget.eirpDbm, f: c.cov.budget.frequencyMHz, N: c.cov.N }] : [],
+    )
+    if (!sources.length) return null
+    const maxCells = segments.length ? 220 : 320
+    const cell = Math.max(scalePx * 0.25, W / maxCells, H / maxCells)
+    const cols = Math.ceil(W / cell)
+    const rows = Math.ceil(H / cell)
+    const canvas = document.createElement('canvas')
+    canvas.width = cols
+    canvas.height = rows
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const px = (i + 0.5) * cell
+        const py = (j + 0.5) * cell
+        let best = -Infinity
+        for (const s of sources) {
+          let r = rssiAt(s.eirp, s.f, Math.hypot(px - s.x, py - s.y) / scalePx, s.N)
+          if (r <= best) continue // dinding hanya bisa menurunkan sinyal
+          if (segments.length) r -= wallLoss(s.x, s.y, px, py, segments, props.coverageBand)
+          if (r > best) best = r
+        }
+        const level = SIGNAL_LEVELS.find((l) => best >= l.rssi)
+        if (!level) continue
+        ctx.fillStyle = level.color
+        ctx.fillRect(i, j, 1, 1)
+      }
+    }
+    return { canvas, w: cols * cell, h: rows * cell }
+  }, [layers.coverage, colorMode, coverages, segments, W, H, scalePx, props.coverageBand])
+
   // ---------- Event kanvas ----------
   function handleWheel(e: Konva.KonvaEventObject<WheelEvent>) {
     e.evt.preventDefault()
@@ -214,6 +261,10 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
         if (!canWrite) return
         setDraft([...draft, p], draft.length === 0 ? null : undefined)
         break
+      case 'wall':
+        if (!canWrite) return
+        setDraft([...draft, p])
+        break
       case 'room': {
         if (!canWrite) return
         if (draft.length >= 3 && distance(p, draft[0]) < 12 * inv) return finishRoom(draft)
@@ -234,7 +285,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   }
 
   function handleDblClick() {
-    if (tool === 'cable' || tool === 'room') {
+    if (tool === 'cable' || tool === 'room' || tool === 'wall') {
       // Konva memicu dblclick untuk 2 klik cepat walau berjauhan: hanya anggap "selesai"
       // bila klik ganda terjadi di titik terakhir, lalu buang titik duplikatnya.
       const raw = worldPointer()
@@ -247,6 +298,9 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
         resetDraft()
       } else if (tool === 'room' && pts.length >= 3) {
         finishRoom(pts)
+      } else if (tool === 'wall' && pts.length >= 2) {
+        void actions.createWall(pts, wallMaterial)
+        resetDraft()
       }
     } else if (tool === 'select' && selection?.kind === 'cable' && canWrite) {
       // sisipkan titik belok pada segmen terdekat
@@ -420,40 +474,51 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
           </Layer>
         )}
 
+        {/* Dinding */}
+        {layers.walls && walls.length > 0 && (
+          <Layer>
+            {walls.map((w) => {
+              const pts = toPoints(w.points)
+              const mat = isMaterial(w.material) ? MATERIALS[w.material] : MATERIALS.brick
+              const selected = selection?.kind === 'wall' && selection.id === w.id
+              return (
+                <Line
+                  key={w.id}
+                  points={flatten(pts)}
+                  stroke={mat.color}
+                  strokeWidth={(selected ? 7 : 5) * inv}
+                  hitStrokeWidth={14 * inv}
+                  lineCap="round"
+                  lineJoin="round"
+                  shadowColor={selected ? '#0f766e' : undefined}
+                  shadowBlur={selected ? 8 * inv : 0}
+                  onClick={(e) => {
+                    if (tool !== 'select') return
+                    e.cancelBubble = true
+                    select({ kind: 'wall', id: w.id })
+                  }}
+                  onMouseEnter={(e) => {
+                    const c = e.target.getStage()?.container()
+                    if (c && tool === 'select') c.style.cursor = 'pointer'
+                  }}
+                  onMouseLeave={(e) => {
+                    const c = e.target.getStage()?.container()
+                    if (c) c.style.cursor = cursorStyle
+                  }}
+                />
+              )
+            })}
+          </Layer>
+        )}
+
         {/* Coverage AP */}
         {layers.coverage && (
           <Layer listening={false} clipX={0} clipY={0} clipWidth={W} clipHeight={H}>
             {colorMode === 'status' ? (
               <>
-                {/* Heatmap: tiap sel diwarnai sesuai sinyal terkuat dari AP mana pun */}
-                <Shape
-                  perfectDrawEnabled={false}
-                  sceneFunc={(ctx) => {
-                    const sources = coverages.flatMap((c) =>
-                      c.cov.mode === 'auto' ? [{ x: c.x, y: c.y, eirp: c.cov.budget.eirpDbm, f: c.cov.budget.frequencyMHz, N: c.cov.N }] : [],
-                    )
-                    if (!sources.length) return
-                    const cell = Math.max(scalePx * 0.25, W / 320, H / 320)
-                    for (let cx = 0; cx < W; cx += cell) {
-                      for (let cy = 0; cy < H; cy += cell) {
-                        const px = cx + cell / 2
-                        const py = cy + cell / 2
-                        let best = -Infinity
-                        for (const s of sources) {
-                          const r = rssiAt(s.eirp, s.f, Math.hypot(px - s.x, py - s.y) / scalePx, s.N)
-                          if (r > best) best = r
-                        }
-                        const level = SIGNAL_LEVELS.find((l) => best >= l.rssi)
-                        if (!level) continue
-                        ctx.fillStyle = level.color
-                        ctx.globalAlpha = 0.28
-                        ctx.fillRect(cx, cy, cell + 0.5, cell + 0.5)
-                      }
-                    }
-                    ctx.globalAlpha = 1
-                  }}
-                />
-                {coverages.map((c) =>
+                {/* Heatmap: tiap sel diwarnai sesuai sinyal terkuat dari AP mana pun (memperhitungkan dinding) */}
+                {heatmap && <KImage image={heatmap.canvas} x={0} y={0} width={heatmap.w} height={heatmap.h} opacity={0.28} imageSmoothingEnabled={false} />}
+                {props.environment !== 'walls' && coverages.map((c) =>
                   c.cov.mode === 'auto' ? (
                     <Circle key={c.id} x={c.x} y={c.y} radius={c.cov.rings.good * scalePx} stroke="#a16207" strokeWidth={1 * inv} dash={[5 * inv, 4 * inv]} opacity={0.55} />
                   ) : (
@@ -637,6 +702,9 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
         <Layer listening={false}>
           {preview.length >= 1 && tool === 'cable' && (
             <Line points={flatten(preview)} stroke="#0f766e" strokeWidth={2.5 * inv} dash={[6 * inv, 4 * inv]} lineCap="round" />
+          )}
+          {preview.length >= 1 && tool === 'wall' && (
+            <Line points={flatten(preview)} stroke={MATERIALS[wallMaterial].color} strokeWidth={5 * inv} lineCap="round" lineJoin="round" opacity={0.7} />
           )}
           {preview.length >= 1 && tool === 'room' && (
             <Line points={flatten(preview)} closed={preview.length > 2} fill="rgba(15,118,110,0.15)" stroke="#0f766e" strokeWidth={2 * inv} dash={[6 * inv, 4 * inv]} />

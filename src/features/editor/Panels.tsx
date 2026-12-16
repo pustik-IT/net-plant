@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCables, useDevices, usePorts, useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
+import { useCables, useDevices, usePorts, useSaveCable, useSaveRoom, type Wall, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { RadioEditor } from '@/features/devices/RadioEditor'
 import { DevicePhoto } from '@/features/devices/DevicePhoto'
@@ -16,10 +16,11 @@ import { CoverageInfo } from '@/features/coverage/CoverageInfo'
 import { useModelMap } from '@/features/coverage/useCoverage'
 import type { Environment } from '@/lib/coverage'
 import { CABLE_COLOR, DEVICE_TYPE_LABEL, ROOM_TYPE_COLOR, ROOM_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
-import { pxToMeters, polylineLength, type Point } from '@/lib/geometry'
+import { pxToMeters, polylineLength, toPoints, type Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
 import { naturalCompare, portCapacity, portLinks } from '@/lib/ports'
+import { MATERIALS, isMaterial, type Material } from '@/lib/walls'
 import type { FloorActions } from './actions'
 
 function PanelShell({ title, subtitle, onClose, children }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
@@ -272,6 +273,36 @@ export function NewCableDialog({
     >
       <CableFields v={v} set={(p) => setV((s) => ({ ...s, ...p }))} devices={devices} />
     </Dialog>
+  )
+}
+
+// ---------------- Dinding ----------------
+export function WallPanel({ wall, scale, actions, onClose }: { wall: Wall; scale: number; actions: FloorActions; onClose: () => void }) {
+  const { canWrite } = useAuth()
+  const pts = toPoints(wall.points)
+  const material: Material = isMaterial(wall.material) ? wall.material : 'brick'
+  return (
+    <PanelShell title={`Dinding ${MATERIALS[material].label.toLowerCase()}`} subtitle={`${pxToMeters(polylineLength(pts), scale)} m · ${pts.length - 1} segmen`} onClose={onClose}>
+      <Field label="Material">
+        <Select value={material} disabled={!canWrite} onChange={(e) => void actions.updateWall(wall, { material: e.target.value })}>
+          {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIALS[m].label}</option>)}
+        </Select>
+      </Field>
+      <table className="mt-4 w-full text-sm">
+        <thead><tr className="text-xs text-muted-foreground"><th className="text-left">Band</th><th className="text-right">Redaman per tembus</th></tr></thead>
+        <tbody>
+          {(['2.4GHz', '5GHz', '6GHz'] as const).map((b) => (
+            <tr key={b} className="border-t"><td className="py-1">{b}</td><td className="text-right tabular-nums">−{MATERIALS[material].loss[b]} dB</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-3 text-xs text-muted-foreground">Nilai tipikal untuk perencanaan. Ketebalan, tulangan baja, atau kaca film bisa menambah redaman — cocokkan dengan hasil site survey.</p>
+      {canWrite && (
+        <div className="mt-6 border-t pt-4">
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => actions.deleteWall(wall)}><Trash2 /> Hapus dinding</Button>
+        </div>
+      )}
+    </PanelShell>
   )
 }
 

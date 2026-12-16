@@ -292,6 +292,9 @@ export function useFloorRealtime(floorId: string) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `floor_id=eq.${floorId}` }, () =>
         qc.invalidateQueries({ queryKey: keys.rooms(floorId) }),
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'walls', filter: `floor_id=eq.${floorId}` }, () =>
+        qc.invalidateQueries({ queryKey: ['walls', floorId] }),
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ap_radios' }, () => qc.invalidateQueries({ queryKey: keys.devices }))
       .subscribe()
     return () => {
@@ -488,5 +491,16 @@ export function useDeleteScan() {
   return useMutation({
     mutationFn: async (id: string) => unwrap(await supabase.from('wifi_scans').delete().eq('id', id).select()),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['wifi_scans'] }),
+  })
+}
+
+// ---------------- Dinding ----------------
+export type Wall = Tables<'walls'>
+
+export function useWalls(floorId: string) {
+  return useQuery({
+    queryKey: ['walls', floorId],
+    enabled: !!floorId,
+    queryFn: async () => unwrap(await supabase.from('walls').select('*').eq('floor_id', floorId).order('created_at')),
   })
 }

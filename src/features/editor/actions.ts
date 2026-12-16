@@ -7,7 +7,7 @@ import { pointInPolygon, toPoints, type Point } from '@/lib/geometry'
 import { DEVICE_TYPE_SHORT } from '@/lib/constants'
 import { errorMessage } from '@/lib/utils'
 import { useEditor } from '@/stores/editor'
-import type { Cable, Device, DeviceWithRelations, Floor, Room } from '@/features/api'
+import type { Cable, Device, DeviceWithRelations, Floor, Room, Wall } from '@/features/api'
 import type { Enums, Json, TablesInsert } from '@/types/database.types'
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -246,7 +246,55 @@ export function useFloorActions(floor: Floor, devices: DeviceWithRelations[], ca
     [run, push, select],
   )
 
-  return { createDevice, moveDevice, deleteDevice, unplaceDevice, placeDevice, createCable, updateCablePath, deleteCable, createRoom, deleteRoom }
+  // ---------- Dinding ----------
+  const invalidateWalls = useCallback(() => qc.invalidateQueries({ queryKey: ['walls', floor.id] }), [qc, floor.id])
+
+  const createWall = useCallback(
+    (pts: Point[], material: string) =>
+      run(async () => {
+        const row: TablesInsert<'walls'> = { id: crypto.randomUUID(), floor_id: floor.id, material, points: pts.map((p) => ({ x: round(p.x), y: round(p.y) })) as unknown as Json }
+        unwrap(await supabase.from('walls').insert(row).select().single())
+        invalidateWalls()
+        push({
+          label: 'Tambah dinding',
+          undo: () => run(async () => { unwrap(await supabase.from('walls').delete().eq('id', row.id!).select()); invalidateWalls() }),
+          redo: () => run(async () => { unwrap(await supabase.from('walls').insert(row).select()); invalidateWalls() }),
+        })
+      }),
+    [floor.id, run, push, invalidateWalls],
+  )
+
+  const updateWall = useCallback(
+    (wall: Wall, values: Partial<Pick<Wall, 'material' | 'points'>>) =>
+      run(async () => {
+        const before = { material: wall.material, points: wall.points }
+        unwrap(await supabase.from('walls').update(values).eq('id', wall.id).select())
+        invalidateWalls()
+        push({
+          label: 'Ubah dinding',
+          undo: () => run(async () => { unwrap(await supabase.from('walls').update(before).eq('id', wall.id).select()); invalidateWalls() }),
+          redo: () => run(async () => { unwrap(await supabase.from('walls').update(values).eq('id', wall.id).select()); invalidateWalls() }),
+        })
+      }),
+    [run, push, invalidateWalls],
+  )
+
+  const deleteWall = useCallback(
+    (wall: Wall) =>
+      run(async () => {
+        unwrap(await supabase.from('walls').delete().eq('id', wall.id).select())
+        invalidateWalls()
+        select(null)
+        push({
+          label: 'Hapus dinding',
+          undo: () => run(async () => { unwrap(await supabase.from('walls').insert(wall).select()); invalidateWalls() }),
+          redo: () => run(async () => { unwrap(await supabase.from('walls').delete().eq('id', wall.id).select()); invalidateWalls() }),
+        })
+      }),
+    [run, push, select, invalidateWalls],
+  )
+
+  return { createDevice, moveDevice, deleteDevice, unplaceDevice, placeDevice, createCable, updateCablePath, deleteCable, createRoom, deleteRoom, createWall, updateWall, deleteWall }
 }
 
 export type FloorActions = ReturnType<typeof useFloorActions>

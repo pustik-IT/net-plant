@@ -8,6 +8,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      walls: {
+        Row: {
+          id: string
+          organization_id: string
+          floor_id: string
+          points: Json
+          material: string
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id?: string
+          floor_id: string
+          points: Json
+          material?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          floor_id?: string
+          points?: Json
+          material?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       wifi_scan_results: {
         Row: {
           id: string
@@ -765,7 +796,7 @@ export type Database = {
     Enums: {
       cable_type: 'Cat5e' | 'Cat6' | 'Cat6A' | 'Fiber SM' | 'Fiber MM'
       coverage_mode: 'auto' | 'manual'
-      floor_environment: 'open' | 'office' | 'dense'
+      floor_environment: 'open' | 'office' | 'dense' | 'walls'
       device_status: 'active' | 'inactive' | 'maintenance' | 'broken'
       device_type: 'access_point' | 'switch' | 'router' | 'rack' | 'patch_panel' | 'lan_port' | 'other'
       mount_type: 'ceiling' | 'wall' | 'rack' | 'desk'
@@ -788,7 +819,7 @@ export const Constants = {
     Enums: {
       cable_type: ['Cat5e', 'Cat6', 'Cat6A', 'Fiber SM', 'Fiber MM'],
       coverage_mode: ['auto', 'manual'],
-      floor_environment: ['open', 'office', 'dense'],
+      floor_environment: ['open', 'office', 'dense', 'walls'],
       device_status: ['active', 'inactive', 'maintenance', 'broken'],
       device_type: ['access_point', 'switch', 'router', 'rack', 'patch_panel', 'lan_port', 'other'],
       mount_type: ['ceiling', 'wall', 'rack', 'desk'],
