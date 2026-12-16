@@ -210,10 +210,10 @@ export default function FloorEditorPage() {
         >
           <Magnet className="size-4" /> Snap
         </button>
-        <Select value={String(gridM)} onChange={(e) => setGridM(Number(e.target.value))} className="h-8 w-24 text-xs" title="Ukuran grid snap">
+        <Select value={String(gridM)} onChange={(e) => setGridM(Number(e.target.value))} className="h-8 w-[5.5rem] text-xs" title="Ukuran grid snap">
           {[0.25, 0.5, 1, 2].map((g) => <option key={g} value={g}>{g} m</option>)}
         </Select>
-        <Select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)} className="h-8 w-44 text-xs" title="Mode warna">
+        <Select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)} className="h-8 w-56 text-xs" title="Mode warna">
           <option value="status">Warna: tipe perangkat</option>
           <option value="2.4GHz">Warna per channel 2.4 GHz</option>
           <option value="5GHz">Warna per channel 5 GHz</option>

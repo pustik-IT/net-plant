@@ -68,7 +68,7 @@ export function exportFloorPdf(opts: {
     h = maxH
     w = h * ratio
   }
-  doc.addImage(imageDataUrl, 'PNG', 12, 25, w, h)
+  doc.addImage(imageDataUrl, 'PNG', 12, 25, w, h, undefined, 'FAST')
   doc.setDrawColor(200)
   doc.rect(12, 25, w, h)
 

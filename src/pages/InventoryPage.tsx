@@ -120,8 +120,8 @@ export default function InventoryPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-6">
-        <div className="relative col-span-2">
+      <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-7">
+        <div className="relative col-span-2 md:col-span-3 xl:col-span-2">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Cari nama, MAC, IP, serial…" value={q} onChange={(e) => resetPage(setQ)(e.target.value)} />
         </div>
@@ -138,16 +138,14 @@ export default function InventoryPage() {
           <option value="">Semua tipe</option>
           {Constants.public.Enums.device_type.map((t) => <option key={t} value={t}>{DEVICE_TYPE_LABEL[t]}</option>)}
         </Select>
-        <div className="grid grid-cols-2 gap-2">
-          <Select value={fStatus} onChange={(e) => resetPage(setFStatus)(e.target.value)}>
-            <option value="">Status</option>
+        <Select value={fStatus} onChange={(e) => resetPage(setFStatus)(e.target.value)}>
+            <option value="">Semua status</option>
             {Constants.public.Enums.device_status.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </Select>
-          <Select value={fBrand} onChange={(e) => resetPage(setFBrand)(e.target.value)}>
-            <option value="">Merek</option>
-            {brands.map((b) => <option key={b}>{b}</option>)}
-          </Select>
-        </div>
+        </Select>
+        <Select value={fBrand} onChange={(e) => resetPage(setFBrand)(e.target.value)}>
+          <option value="">Semua merek</option>
+          {brands.map((b) => <option key={b}>{b}</option>)}
+        </Select>
       </div>
 
       {devices.isLoading ? (
@@ -186,7 +184,7 @@ export default function InventoryPage() {
                     <td className={tableCls.td}>{[d.brand, d.model].filter(Boolean).join(' ') || '—'}</td>
                     <td className={`${tableCls.td} font-mono text-xs`}>{d.mac_address ?? '—'}</td>
                     <td className={`${tableCls.td} font-mono text-xs`}>{d.ip_address ? String(d.ip_address) : '—'}</td>
-                    <td className={tableCls.td}>{location(d) || <span className="text-muted-foreground">Belum ditempatkan</span>}</td>
+                    <td className={`${tableCls.td} min-w-48 whitespace-normal`}>{location(d) || <span className="text-muted-foreground">Belum ditempatkan</span>}</td>
                     <td className={tableCls.td}>
                       <div className="flex gap-1">
                         {[...d.ap_radios].sort((a, b) => a.band.localeCompare(b.band)).map((r) => (

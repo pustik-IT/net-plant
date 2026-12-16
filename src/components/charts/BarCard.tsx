@@ -46,7 +46,7 @@ export function BarCard({ title, description, data, unit = '', height = 220 }: {
           </div>
         ) : (
           <ResponsiveContainer width="100%" height={height}>
-            <BarChart data={data} margin={{ top: 8, right: 4, left: -16, bottom: 0 }} barCategoryGap="30%">
+            <BarChart data={data} margin={{ top: 8, right: 4, left: -16, bottom: 0 }} barCategoryGap="18%">
               <CartesianGrid vertical={false} stroke={grid} />
               <XAxis dataKey="label" tick={{ fill: text, fontSize: 11 }} axisLine={false} tickLine={false} interval={0} />
               <YAxis tick={{ fill: text, fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
@@ -55,7 +55,7 @@ export function BarCard({ title, description, data, unit = '', height = 220 }: {
                 contentStyle={{ background: surface, border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, color: 'var(--fg)' }}
                 formatter={(v) => [`${Number(v).toLocaleString('id-ID')}${unit}`, title]}
               />
-              <Bar dataKey="value" fill={series} radius={[4, 4, 0, 0]} maxBarSize={36} stroke={surface} strokeWidth={2} />
+              <Bar dataKey="value" fill={series} radius={[4, 4, 0, 0]} maxBarSize={36} />
             </BarChart>
           </ResponsiveContainer>
         )}

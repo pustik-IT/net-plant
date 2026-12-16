@@ -118,11 +118,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                 <tr>
                   <th className={tableCls.th}>Baris</th>
                   <th className={tableCls.th}>Nama</th>
+                  <th className={tableCls.th}>Hasil cek</th>
                   <th className={tableCls.th}>Tipe</th>
                   <th className={tableCls.th}>MAC / IP</th>
                   <th className={tableCls.th}>Lokasi</th>
                   <th className={tableCls.th}>Channel</th>
-                  <th className={tableCls.th}>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -130,13 +130,13 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                   <tr key={r.line} className={r.device ? '' : 'bg-red-50 dark:bg-red-950/30'}>
                     <td className={tableCls.td}>{r.line}</td>
                     <td className={tableCls.td}>{r.raw.name || '—'}</td>
+                    <td className={`${tableCls.td} min-w-56 whitespace-normal`}>
+                      {r.device ? <Badge tone="green">OK</Badge> : <span className="text-xs text-destructive">{r.errors.join('; ')}</span>}
+                    </td>
                     <td className={tableCls.td}>{r.raw.type}</td>
                     <td className={`${tableCls.td} font-mono text-xs`}>{r.raw.mac_address}<br />{r.raw.ip_address}</td>
                     <td className={tableCls.td}>{[r.raw.building, r.raw.floor, r.raw.room].filter(Boolean).join(' · ')}</td>
                     <td className={tableCls.td}>{r.radios.map((x) => `${x.band}:${x.channel}`).join(', ')}</td>
-                    <td className={`${tableCls.td} whitespace-normal`}>
-                      {r.device ? <Badge tone="green">OK</Badge> : <span className="text-xs text-destructive">{r.errors.join('; ')}</span>}
-                    </td>
                   </tr>
                 ))}
               </tbody>

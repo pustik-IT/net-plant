@@ -3,7 +3,7 @@ import { Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text }
 import type Konva from 'konva'
 import useImage from 'use-image'
 import { useEditor } from '@/stores/editor'
-import { centroid, distance, flatten, pxToMeters, snapPoint, toPoints, type Point } from '@/lib/geometry'
+import { distance, flatten, pxToMeters, snapPoint, toPoints, type Point } from '@/lib/geometry'
 import { channelColor, type Band } from '@/lib/channel-utils'
 import { CABLE_COLOR, DEVICE_TYPE_COLOR, DEVICE_TYPE_SHORT, STATUS_COLOR } from '@/lib/constants'
 import type { Cable, DeviceWithRelations, Floor, Room } from '@/features/api'
@@ -39,14 +39,14 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   const { floor, imageUrl, devices, cables, rooms, canWrite, actions, highlightId, conflictedDeviceIds, unplacedDevices } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
-  const [size, setSize] = useState({ w: 800, h: 600 })
+  const [size, setSize] = useState({ w: 0, h: 0 })
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 })
   const [cursor, setCursor] = useState<Point | null>(null)
   const [measure, setMeasure] = useState<Point[]>([])
   const [anchorEdit, setAnchorEdit] = useState<{ id: string; pts: Point[] } | null>(null)
   const [image] = useImage(imageUrl ?? '', 'anonymous')
 
-  const { tool, selection, select, layers, snap, gridM, colorMode, draft, draftFromDevice, setDraft, resetDraft, newDeviceType } = useEditor()
+  const { tool, selection, select, layers, snap, gridM, colorMode, draft, setDraft, resetDraft, newDeviceType } = useEditor()
 
   const W = Number(floor.width_m) * Number(floor.scale_px_per_m)
   const H = Number(floor.height_m) * Number(floor.scale_px_per_m)
@@ -58,6 +58,8 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+    const r = el.getBoundingClientRect()
+    setSize({ w: r.width, h: r.height })
     const ro = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width, h: entry.contentRect.height }))
     ro.observe(el)
     return () => ro.disconnect()
@@ -69,11 +71,12 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
     setView({ scale: s, x: (size.w - W * s) / 2, y: (size.h - H * s) / 2 })
   }, [W, H, size.w, size.h])
 
+  // fit otomatis saat lantai/ukuran denah berubah, setelah ukuran kontainer sebenarnya diketahui
   const fittedFor = useRef<string>('')
   useEffect(() => {
-    const key = `${floor.id}-${W}-${H}-${Math.round(size.w)}-${Math.round(size.h)}`
-    if (size.w > 50 && fittedFor.current.split('|')[0] !== `${floor.id}-${W}-${H}`) {
-      fittedFor.current = `${floor.id}-${W}-${H}|${key}`
+    const key = `${floor.id}-${W}-${H}`
+    if (size.w > 0 && size.h > 0 && fittedFor.current !== key) {
+      fittedFor.current = key
       fit()
     }
   }, [floor.id, W, H, size.w, size.h, fit])
@@ -176,6 +179,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
     if (!raw) return
     const p = clamp(snapped(raw))
     const onEmpty = e.target === e.target.getStage() || e.target.name() === 'background'
+    const draft = useEditor.getState().draft // selalu ambil draft terbaru (hindari state lama)
 
     switch (tool) {
       case 'select':
@@ -185,7 +189,8 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
         if (canWrite) void actions.createDevice(newDeviceType, p)
         break
       case 'cable':
-        if (!canWrite || !onEmpty) return
+        // klik pada ruangan/kabel lain tetap menambah titik; klik perangkat ditangani handleDeviceClick
+        if (!canWrite) return
         setDraft([...draft, p], draft.length === 0 ? null : undefined)
         break
       case 'room': {
@@ -208,11 +213,20 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   }
 
   function handleDblClick() {
-    if (tool === 'cable' && draft.length >= 2) {
-      props.onCableDrawn({ path: draft, from: draftFromDevice, to: null })
-      resetDraft()
-    } else if (tool === 'room') {
-      finishRoom(draft)
+    if (tool === 'cable' || tool === 'room') {
+      // Konva memicu dblclick untuk 2 klik cepat walau berjauhan: hanya anggap "selesai"
+      // bila klik ganda terjadi di titik terakhir, lalu buang titik duplikatnya.
+      const raw = worldPointer()
+      const latest = useEditor.getState().draft
+      const last = latest[latest.length - 1]
+      if (!raw || !last || distance(clamp(snapped(raw)), last) > 8 * inv) return
+      const pts = latest.filter((p, i) => i === 0 || distance(p, latest[i - 1]) > 1)
+      if (tool === 'cable' && pts.length >= 2) {
+        props.onCableDrawn({ path: pts, from: useEditor.getState().draftFromDevice, to: null })
+        resetDraft()
+      } else if (tool === 'room' && pts.length >= 3) {
+        finishRoom(pts)
+      }
     } else if (tool === 'select' && selection?.kind === 'cable' && canWrite) {
       // sisipkan titik belok pada segmen terdekat
       const cable = cables.find((c) => c.id === selection.id)
@@ -237,6 +251,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
   function handleDeviceClick(d: DeviceWithRelations, e: Konva.KonvaEventObject<MouseEvent>) {
     e.cancelBubble = true
     const pos = { x: Number(d.pos_x), y: Number(d.pos_y) }
+    const { draft, draftFromDevice } = useEditor.getState()
     if (tool === 'cable' && canWrite) {
       if (draft.length === 0) setDraft([pos], d.id)
       else {
@@ -314,7 +329,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      <Stage
+      {size.w > 0 && <Stage
         ref={stageRef}
         width={size.w}
         height={size.h}
@@ -348,7 +363,8 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
             {rooms.map((r) => {
               const pts = toPoints(r.polygon)
               if (pts.length < 3) return null
-              const c = centroid(pts)
+              const minX = Math.min(...pts.map((p) => p.x))
+              const minY = Math.min(...pts.map((p) => p.y))
               const selected = selection?.kind === 'room' && selection.id === r.id
               return (
                 <Group key={r.id}>
@@ -369,14 +385,12 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
                   {layers.labels && (
                     <Text
                       listening={false}
-                      x={c.x}
-                      y={c.y}
+                      x={minX + 5 * inv}
+                      y={minY + 5 * inv}
                       text={r.name}
-                      fontSize={12 * inv}
+                      fontSize={11 * inv}
                       fontStyle="600"
                       fill="#334155"
-                      offsetX={(r.name.length * 6.2 * inv) / 2}
-                      offsetY={6 * inv}
                     />
                   )}
                 </Group>
@@ -399,7 +413,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
                     y={Number(d.pos_y)}
                     radius={Number(d.coverage_radius_m) * scalePx}
                     fill={color}
-                    opacity={0.14}
+                    opacity={0.1}
                     stroke={color}
                     strokeWidth={1 * inv}
                   />
@@ -418,8 +432,9 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
               const selected = selection?.kind === 'cable' && selection.id === c.id
               const color = c.color || CABLE_COLOR[c.cable_type]
               const fiber = c.cable_type.startsWith('Fiber')
-              const mid = pts[Math.floor(pts.length / 2) - (pts.length % 2 === 0 ? 1 : 0)]
-              const midNext = pts[Math.floor(pts.length / 2)]
+              // label di tengah segmen terakhir (dekat tujuan) agar kabel sejalur tidak bertumpuk
+              const mid = pts[pts.length - 2]
+              const midNext = pts[pts.length - 1]
               return (
                 <Group key={c.id}>
                   {selected && <Line points={flatten(pts)} stroke="#facc15" strokeWidth={8 * inv} opacity={0.6} lineCap="round" lineJoin="round" listening={false} />}
@@ -594,7 +609,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
             )
           })()}
         </Layer>
-      </Stage>
+      </Stage>}
       <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white">
         {Math.round(view.scale * 100)}% · {floor.width_m}×{floor.height_m} m · grid {gridM} m
       </div>
