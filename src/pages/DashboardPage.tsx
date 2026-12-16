@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertTriangle, Building2, Cable, Layers, Radio, Wrench } from 'lucide-react'
+import { AlertTriangle, Building2, Cable, Layers, Radio, Wrench, Zap } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
 import { PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,6 +11,8 @@ import { useBuildings, useCables, useChangeLogs, useDevices, useFloors } from '@
 import { findConflicts, type Band, type RadioForConflict } from '@/lib/channel-utils'
 import { DEVICE_TYPE_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/constants'
 import { useEditor } from '@/stores/editor'
+import { usePoeBudgets } from '@/features/poe/usePoe'
+import { PoeBar } from '@/features/poe/PoeBar'
 import { Constants } from '@/types/database.types'
 
 function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Building2; label: string; value: string | number; sub?: string; tone?: 'warn' }) {
@@ -31,6 +33,7 @@ const ACTION_LABEL: Record<string, string> = { INSERT: 'ditambahkan', UPDATE: 'd
 
 export default function DashboardPage() {
   const navigate = useNavigate()
+  const poe = usePoeBudgets()
   const { organization, profile } = useAuth()
   const buildings = useBuildings()
   const floors = useFloors()
@@ -84,6 +87,20 @@ export default function DashboardPage() {
         <BarCard title="Panjang kabel per jenis" data={stats.cableByType} unit=" m" />
         <BarCard title="Perangkat per tipe" description={stats.unplaced ? `${stats.unplaced} perangkat belum ditempatkan di denah` : undefined} data={stats.byType} unit=" unit" />
       </div>
+      {poe.data.length > 0 && (
+        <Card className="mb-6">
+          <CardHeader><CardTitle className="flex items-center gap-2"><Zap className="size-4" /> Pemakaian PoE per switch</CardTitle></CardHeader>
+          <CardContent className="grid gap-5 md:grid-cols-2">
+            {poe.data.map((b) => (
+              <div key={b.pse.id}>
+                <button className="mb-1 text-left font-medium hover:underline" onClick={() => navigate(`/inventory?device=${b.pse.id}`)}>{b.pse.name}</button>
+                <span className="ml-2 text-xs text-muted-foreground">{b.loads.length} perangkat{b.poePortsTotal ? ` · ${b.poePortsTotal} port PoE` : ''}</span>
+                <PoeBar b={b} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row items-center justify-between">

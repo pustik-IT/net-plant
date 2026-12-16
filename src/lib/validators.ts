@@ -62,6 +62,10 @@ export const deviceSchema = z.object({
   coverage_mode: z.enum(['auto', 'manual']).default('auto'),
   ap_model_id: optionalText,
   network_model_id: optionalText,
+  power_draw_w: z.preprocess(
+    (v) => (v === '' || v == null ? null : Number(v)),
+    z.number('Harus angka').positive('Harus > 0').max(100, 'Maks. 100 W').nullable(),
+  ),
   notes: optionalText,
 })
 export type DeviceFormInput = z.input<typeof deviceSchema>

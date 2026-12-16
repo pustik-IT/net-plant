@@ -176,6 +176,7 @@ export type Database = {
       }
       ap_models: {
         Row: {
+          power_max_w: number | null
           brand: string
           coverage_area_m2: number | null
           created_at: string
@@ -196,6 +197,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          power_max_w?: number | null
           brand: string
           coverage_area_m2?: number | null
           created_at?: string
@@ -215,6 +217,7 @@ export type Database = {
           wifi_standard?: string | null
         }
         Update: {
+          power_max_w?: number | null
           brand?: string
           coverage_area_m2?: number | null
           created_at?: string
@@ -501,6 +504,7 @@ export type Database = {
       }
       devices: {
         Row: {
+          power_draw_w: number | null
           ap_model_id: string | null
           network_model_id: string | null
           brand: string | null
@@ -529,6 +533,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          power_draw_w?: number | null
           ap_model_id?: string | null
           network_model_id?: string | null
           brand?: string | null
@@ -556,6 +561,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          power_draw_w?: number | null
           ap_model_id?: string | null
           network_model_id?: string | null
           brand?: string | null

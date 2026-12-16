@@ -37,8 +37,8 @@ describe('portLinks', () => {
     const links = portLinks([
       { id: 'c1', label: 'L1', from_device_id: 'sw', to_device_id: 'ap', from_port_id: 'p1', to_port_id: 'p9', from_port: '1', to_port: 'LAN/PoE' },
     ])
-    expect(links.get('p1')).toMatchObject({ peerDeviceId: 'ap', peerPortName: 'LAN/PoE' })
-    expect(links.get('p9')).toMatchObject({ peerDeviceId: 'sw', peerPortName: '1' })
+    expect(links.get('p1')?.[0]).toMatchObject({ peerDeviceId: 'ap', peerPortName: 'LAN/PoE' })
+    expect(links.get('p9')?.[0]).toMatchObject({ peerDeviceId: 'sw', peerPortName: '1' })
     expect(portUsage([{ id: 'p1', poe: true }, { id: 'p2', poe: false }], links)).toEqual({ total: 2, used: 1, free: 1, poeTotal: 1 })
   })
 })

@@ -58,18 +58,22 @@ type CableLink = Pick<Tables<'cables'>, 'id' | 'label' | 'from_device_id' | 'to_
 
 export type PortLink = { cable: CableLink; peerDeviceId: string | null; peerPortId: string | null; peerPortName: string | null }
 
-/** Peta port_id → kabel yang terpasang beserta perangkat & port di ujung lain. */
-export function portLinks(cables: CableLink[]): Map<string, PortLink> {
-  const map = new Map<string, PortLink>()
+/** Peta port_id → kabel yang terpasang (port perangkat pasif bisa punya 2: depan & belakang). */
+export function portLinks(cables: CableLink[]): Map<string, PortLink[]> {
+  const map = new Map<string, PortLink[]>()
+  const add = (id: string, l: PortLink) => map.set(id, [...(map.get(id) ?? []), l])
   for (const c of cables) {
-    if (c.from_port_id) map.set(c.from_port_id, { cable: c, peerDeviceId: c.to_device_id, peerPortId: c.to_port_id, peerPortName: c.to_port })
-    if (c.to_port_id) map.set(c.to_port_id, { cable: c, peerDeviceId: c.from_device_id, peerPortId: c.from_port_id, peerPortName: c.from_port })
+    if (c.from_port_id) add(c.from_port_id, { cable: c, peerDeviceId: c.to_device_id, peerPortId: c.to_port_id, peerPortName: c.to_port })
+    if (c.to_port_id) add(c.to_port_id, { cable: c, peerDeviceId: c.from_device_id, peerPortId: c.from_port_id, peerPortName: c.from_port })
   }
   return map
 }
 
+/** Kapasitas kabel per port: perangkat pasif (patch panel, LAN port) 2 sisi, lainnya 1. */
+export const portCapacity = (deviceType: Tables<'devices'>['type']) => (deviceType === 'patch_panel' || deviceType === 'lan_port' ? 2 : 1)
+
 /** Ringkasan pemakaian port satu perangkat. */
-export function portUsage(ports: { id: string; poe: boolean }[], links: Map<string, PortLink>) {
+export function portUsage(ports: { id: string; poe: boolean }[], links: Map<string, PortLink[]>) {
   const used = ports.filter((p) => links.has(p.id)).length
   return { total: ports.length, used, free: ports.length - used, poeTotal: ports.filter((p) => p.poe).length }
 }

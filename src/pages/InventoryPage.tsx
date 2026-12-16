@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MapPin, Plus, Search, Server, Trash2, Upload } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
@@ -50,7 +50,16 @@ export default function InventoryPage() {
   const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [detailId, setDetailId] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  // Tautan langsung /inventory?device=<id> (dari dashboard, label QR, dll.)
+  const detailId = params.get('device')
+  const setDetailId = (id: string | null) =>
+    setParams((p) => {
+      const n = new URLSearchParams(p)
+      if (id) n.set('device', id)
+      else n.delete('device')
+      return n
+    })
   const [deleting, setDeleting] = useState<DeviceWithRelations | null>(null)
 
   const brands = useMemo(() => [...new Set((devices.data ?? []).map((d) => d.brand).filter((b): b is string => !!b))].sort(), [devices.data])

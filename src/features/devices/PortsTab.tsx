@@ -11,6 +11,8 @@ import {
 } from '@/features/api'
 import { PORT_KIND_LABEL, defaultPortsFor, naturalCompare, portLinks, portUsage, portsFromModel, simplePorts, type PortDraft, type PortKind } from '@/lib/ports'
 import { errorMessage, cn } from '@/lib/utils'
+import { usePoeBudgets } from '@/features/poe/usePoe'
+import { PoeBar } from '@/features/poe/PoeBar'
 
 function Generator({ device, onCreate, busy }: { device: Device; onCreate: (p: PortDraft[]) => void; busy: boolean }) {
   const netModels = useNetworkModels()
@@ -72,6 +74,11 @@ export function PortsTab({ device }: { device: Device }) {
   )
   const links = useMemo(() => portLinks(cablesQ.data ?? []), [cablesQ.data])
   const deviceName = (id: string | null) => devicesQ.data?.find((d) => d.id === id)?.name ?? '—'
+  const first = (id: string) => links.get(id)?.[0]
+  const describeLinks = (id: string) =>
+    (links.get(id) ?? []).map((l) => `${deviceName(l.peerDeviceId)}${l.peerPortName ? ` : ${l.peerPortName}` : ''}`).join(' ↔ ')
+  const poe = usePoeBudgets().data.find((b) => b.pse.id === device.id)
+  const poeByPort = new Map((poe?.loads ?? []).filter((l) => l.hit.portId).map((l) => [l.hit.portId!, l]))
   const usage = portUsage(ports, links)
   const sel = ports.find((p) => p.id === selected) ?? null
 
@@ -109,6 +116,13 @@ export function PortsTab({ device }: { device: Device }) {
         )}
       </div>
 
+      {poe && (
+        <div className="rounded-lg border p-3">
+          <div className="mb-2 text-sm font-medium">Pemakaian PoE · {poe.loads.length} perangkat</div>
+          <PoeBar b={poe} />
+        </div>
+      )}
+
       {/* Tampilan panel depan */}
       <div className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-2" role="list" aria-label="Panel port">
         {ports.map((p) => {
@@ -117,7 +131,7 @@ export function PortsTab({ device }: { device: Device }) {
             <button
               key={p.id}
               role="listitem"
-              title={`${p.name}${used ? ` → ${deviceName(links.get(p.id)!.peerDeviceId)}` : ' (kosong)'}`}
+              title={`${p.name}${used ? ` → ${describeLinks(p.id)}` : ' (kosong)'}`}
               onClick={() => setSelected(p.id === selected ? null : p.id)}
               className={cn(
                 'relative flex h-9 min-w-9 items-center justify-center rounded border px-1 font-mono text-[10px] transition-colors',
@@ -141,11 +155,16 @@ export function PortsTab({ device }: { device: Device }) {
             <Badge tone="gray">{PORT_KIND_LABEL[sel.kind as PortKind]}{sel.speed ? ` · ${sel.speed}` : ''}</Badge>
           </div>
           {links.has(sel.id) ? (
-            <p className="mb-3 flex items-center gap-1.5 text-sm">
-              <CableIcon className="size-4 text-muted-foreground" />
-              Kabel <b>{links.get(sel.id)!.cable.label || 'tanpa label'}</b> → {deviceName(links.get(sel.id)!.peerDeviceId)}
-              {links.get(sel.id)!.peerPortName && <> port <b>{links.get(sel.id)!.peerPortName}</b></>}
-            </p>
+            <div className="mb-3 space-y-1 text-sm">
+              {links.get(sel.id)!.map((l) => (
+                <p key={l.cable.id} className="flex items-center gap-1.5">
+                  <CableIcon className="size-4 text-muted-foreground" />
+                  Kabel <b>{l.cable.label || 'tanpa label'}</b> → {deviceName(l.peerDeviceId)}
+                  {l.peerPortName && <> port <b>{l.peerPortName}</b></>}
+                </p>
+              ))}
+              {poeByPort.get(sel.id) && <p className="text-xs text-muted-foreground">Menyalurkan PoE ke {poeByPort.get(sel.id)!.device.name}: {poeByPort.get(sel.id)!.watts} W ({poeByPort.get(sel.id)!.source})</p>}
+            </div>
           ) : (
             <p className="mb-3 text-sm text-muted-foreground">Belum terhubung. Sambungkan lewat panel kabel di denah.</p>
           )}
@@ -166,15 +185,21 @@ export function PortsTab({ device }: { device: Device }) {
       <div className="max-h-64 overflow-y-auto rounded-lg border">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
-            <tr><th className="px-2 py-1 text-left">Port</th><th className="px-2 py-1 text-left">Terhubung ke</th><th className="px-2 py-1 text-left">Keterangan</th></tr>
+            <tr><th className="px-2 py-1 text-left">Port</th><th className="px-2 py-1 text-left">Terhubung ke</th>{poe && <th className="px-2 py-1 text-right">PoE</th>}<th className="px-2 py-1 text-left">Keterangan</th></tr>
           </thead>
           <tbody>
             {ports.map((p) => {
-              const l = links.get(p.id)
+              const l = first(p.id)
+              const load = poeByPort.get(p.id)
               return (
                 <tr key={p.id} className={cn('border-t hover:bg-muted/40', selected === p.id && 'bg-primary/5')} onClick={() => setSelected(p.id)}>
                   <td className="whitespace-nowrap px-2 py-1 font-mono text-xs">{p.name}{p.poe && <Zap className="ml-1 inline size-3 text-amber-500" />}</td>
-                  <td className="px-2 py-1">{l ? <>{deviceName(l.peerDeviceId)}{l.peerPortName && <span className="text-muted-foreground"> : {l.peerPortName}</span>}</> : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-2 py-1">{l ? describeLinks(p.id) : <span className="text-muted-foreground">—</span>}</td>
+                  {poe && (
+                    <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
+                      {load ? <>{load.watts} W{load.hit.via.length > 0 && <span className="block text-[11px] text-muted-foreground">→ {load.device.name}</span>}</> : ''}
+                    </td>
+                  )}
                   <td className="px-2 py-1 text-muted-foreground">{p.description}</td>
                 </tr>
               )

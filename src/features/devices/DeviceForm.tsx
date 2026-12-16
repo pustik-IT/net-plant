@@ -39,6 +39,7 @@ function toFormValues(d?: Partial<Device> | null): DeviceFormInput {
     coverage_mode: d?.coverage_mode ?? 'auto',
     ap_model_id: d?.ap_model_id ?? '',
     network_model_id: d?.network_model_id ?? '',
+    power_draw_w: d?.power_draw_w ?? null,
     notes: d?.notes ?? '',
   }
 }
@@ -212,6 +213,11 @@ export function DeviceForm({ device, defaults, onSaved, onCancel, compact }: Pro
             {Constants.public.Enums.mount_type.map((m) => <option key={m} value={m}>{MOUNT_LABEL[m]}</option>)}
           </Select>
         </Field>
+        {!isNet && type !== 'rack' && type !== 'patch_panel' && type !== 'lan_port' && (
+          <Field label="Daya PoE (W)" error={e.power_draw_w?.message}>
+            <Input type="number" step="0.1" min={0} {...register('power_draw_w')} placeholder={type === 'access_point' ? 'dari katalog / estimasi' : 'kosong = tidak ditenagai PoE'} />
+          </Field>
+        )}
         <Field label="Tanggal pasang">
           <Input type="date" {...register('install_date')} />
         </Field>

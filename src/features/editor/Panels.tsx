@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCables, usePorts, useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
+import { useCables, useDevices, usePorts, useSaveCable, useSaveRoom, type Cable, type DeviceWithRelations, type Room } from '@/features/api'
 import { DeviceForm } from '@/features/devices/DeviceForm'
 import { RadioEditor } from '@/features/devices/RadioEditor'
 import { DevicePhoto } from '@/features/devices/DevicePhoto'
@@ -19,7 +19,7 @@ import { CABLE_COLOR, DEVICE_TYPE_LABEL, ROOM_TYPE_COLOR, ROOM_TYPE_LABEL, STATU
 import { pxToMeters, polylineLength, type Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
 import { errorMessage } from '@/lib/utils'
-import { naturalCompare, portLinks } from '@/lib/ports'
+import { naturalCompare, portCapacity, portLinks } from '@/lib/ports'
 import type { FloorActions } from './actions'
 
 function PanelShell({ title, subtitle, onClose, children }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
@@ -114,13 +114,16 @@ function PortPicker({ deviceId, portId, text, cableId, onChange, placeholder }: 
   const cables = useCables()
   const list = (ports.data ?? []).filter((p) => p.device_id === deviceId).sort((a, b) => a.position - b.position || naturalCompare(a.name, b.name))
   const links = portLinks((cables.data ?? []).filter((c) => c.id !== cableId))
+  const devices = useDevices()
+  const cap = portCapacity(devices.data?.find((d) => d.id === deviceId)?.type ?? 'other')
   if (!deviceId || !list.length) return <Input value={text} onChange={(e) => onChange({ id: '', text: e.target.value })} placeholder={placeholder} />
   return (
     <Select value={portId} onChange={(e) => onChange({ id: e.target.value, text: list.find((p) => p.id === e.target.value)?.name ?? '' })}>
       <option value="">— pilih port —</option>
       {list.map((p) => {
-        const used = links.has(p.id)
-        return <option key={p.id} value={p.id} disabled={used}>{p.name}{p.poe ? ' ⚡' : ''}{used ? ' (terpakai)' : ''}</option>
+        const n = links.get(p.id)?.length ?? 0
+        const full = n >= cap
+        return <option key={p.id} value={p.id} disabled={full}>{p.name}{p.poe ? ' ⚡' : ''}{full ? ' (terpakai)' : n ? ' (1 sisi terpakai)' : ''}</option>
       })}
     </Select>
   )

@@ -11,7 +11,7 @@ import { useApModels, useDeleteApModel, useDevices, useSaveApModel, type ApModel
 import { errorMessage } from '@/lib/utils'
 import type { TablesInsert } from '@/types/database.types'
 
-type Form = Record<'brand' | 'model' | 'wifi_standard' | 'max_tx_24' | 'max_tx_5' | 'max_tx_6' | 'gain_24' | 'gain_5' | 'gain_6' | 'max_clients' | 'coverage_area_m2' | 'datasheet_url' | 'notes', string>
+type Form = Record<'brand' | 'model' | 'wifi_standard' | 'max_tx_24' | 'max_tx_5' | 'max_tx_6' | 'gain_24' | 'gain_5' | 'gain_6' | 'max_clients' | 'coverage_area_m2' | 'power_max_w' | 'datasheet_url' | 'notes', string>
 
 const toForm = (m?: Partial<ApModel> | null): Form => {
   const s = (v: unknown) => (v == null ? '' : String(v))
@@ -19,7 +19,7 @@ const toForm = (m?: Partial<ApModel> | null): Form => {
     brand: s(m?.brand), model: s(m?.model), wifi_standard: s(m?.wifi_standard),
     max_tx_24: s(m?.max_tx_24), max_tx_5: s(m?.max_tx_5), max_tx_6: s(m?.max_tx_6),
     gain_24: s(m?.gain_24), gain_5: s(m?.gain_5), gain_6: s(m?.gain_6),
-    max_clients: s(m?.max_clients), coverage_area_m2: s(m?.coverage_area_m2), datasheet_url: s(m?.datasheet_url), notes: s(m?.notes),
+    max_clients: s(m?.max_clients), coverage_area_m2: s(m?.coverage_area_m2), power_max_w: s(m?.power_max_w), datasheet_url: s(m?.datasheet_url), notes: s(m?.notes),
   }
 }
 
@@ -35,7 +35,7 @@ function ModelDialog({ model, copyFrom, onClose }: { model?: ApModel | null; cop
       brand: f.brand.trim(), model: f.model.trim(), wifi_standard: f.wifi_standard || null,
       max_tx_24: num(f.max_tx_24), max_tx_5: num(f.max_tx_5), max_tx_6: num(f.max_tx_6),
       gain_24: num(f.gain_24), gain_5: num(f.gain_5), gain_6: num(f.gain_6),
-      max_clients: num(f.max_clients), coverage_area_m2: num(f.coverage_area_m2),
+      max_clients: num(f.max_clients), coverage_area_m2: num(f.coverage_area_m2), power_max_w: num(f.power_max_w),
       datasheet_url: f.datasheet_url || null, notes: f.notes || null,
     }
     try {
@@ -63,7 +63,7 @@ function ModelDialog({ model, copyFrom, onClose }: { model?: ApModel | null; cop
         <Field label="Gain antena 6 GHz (dBi)">{numInput('gain_6')}</Field>
         <Field label="Maks. klien">{numInput('max_clients', '1')}</Field>
         <Field label="Area coverage datasheet (m²)">{numInput('coverage_area_m2', '1')}</Field>
-        <div />
+        <Field label="Konsumsi daya maks. (W)">{numInput('power_max_w')}</Field>
         <Field label="URL datasheet" className="col-span-2 sm:col-span-3"><Input type="url" value={f.datasheet_url} onChange={set('datasheet_url')} /></Field>
         <Field label="Catatan" className="col-span-2 sm:col-span-3"><Textarea value={f.notes} onChange={set('notes')} /></Field>
         <div className="col-span-2 flex justify-end gap-2 sm:col-span-3">
@@ -139,6 +139,7 @@ export function ApModelsSection() {
                 <th className={tableCls.th}>5 GHz (TX / gain)</th>
                 <th className={tableCls.th}>6 GHz (TX / gain)</th>
                 <th className={tableCls.th}>Maks. klien</th>
+                <th className={tableCls.th}>Daya</th>
                 <th className={tableCls.th}>Dipakai</th>
                 <th className={tableCls.th} />
               </tr>
@@ -165,6 +166,7 @@ export function ApModelsSection() {
                     <td className={tableCls.td}>{band(m.max_tx_5, m.gain_5)}</td>
                     <td className={tableCls.td}>{band(m.max_tx_6, m.gain_6)}</td>
                     <td className={`${tableCls.td} tabular-nums`}>{m.max_clients ?? '—'}</td>
+                    <td className={`${tableCls.td} tabular-nums`}>{m.power_max_w != null ? `${m.power_max_w} W` : <span className="text-muted-foreground" title="Belum diisi — dipakai estimasi per standar Wi-Fi">est.</span>}</td>
                     <td className={`${tableCls.td} tabular-nums`}>{used(m.id)} AP</td>
                     <td className={`${tableCls.td} text-right`}>
                       {canWrite && (
