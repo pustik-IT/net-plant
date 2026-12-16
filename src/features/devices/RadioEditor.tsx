@@ -1,0 +1,155 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { toast } from 'sonner'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field, Input, Select, Textarea } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { useDeleteRadio, useSaveRadio, type Radio } from '@/features/api'
+import { CHANNELS, WIDTHS, channelColor, type Band } from '@/lib/channel-utils'
+import { parseSsids, radioSchema, type RadioFormInput, type RadioFormValues } from '@/lib/validators'
+import { errorMessage } from '@/lib/utils'
+
+function RadioForm({ deviceId, radio, onDone }: { deviceId: string; radio?: Radio; onDone: () => void }) {
+  const save = useSaveRadio()
+  const { register, handleSubmit, watch, setValue, formState } = useForm<RadioFormInput, unknown, RadioFormValues>({
+    resolver: zodResolver(radioSchema),
+    defaultValues: {
+      band: radio?.band ?? '5GHz',
+      channel: radio?.channel ?? 36,
+      channel_width: radio?.channel_width ?? 20,
+      tx_power_dbm: radio?.tx_power_dbm ?? '',
+      ssid_text: radio?.ssid_list.join(', ') ?? '',
+      max_clients: radio?.max_clients ?? '',
+    },
+  })
+  const band = watch('band') as Band
+
+  async function onSubmit(v: RadioFormValues) {
+    try {
+      await save.mutateAsync({
+        id: radio?.id,
+        device_id: deviceId,
+        band: v.band,
+        channel: v.channel,
+        channel_width: v.channel_width,
+        tx_power_dbm: v.tx_power_dbm,
+        max_clients: v.max_clients,
+        ssid_list: parseSsids(v.ssid_text),
+      })
+      toast.success('Data radio disimpan')
+      onDone()
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+  const e = formState.errors
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3">
+      <Field label="Band">
+        <Select
+          {...register('band', {
+            onChange: (ev) => {
+              const b = ev.target.value as Band
+              setValue('channel', CHANNELS[b][0])
+              setValue('channel_width', 20)
+            },
+          })}
+        >
+          <option value="2.4GHz">2.4 GHz</option>
+          <option value="5GHz">5 GHz</option>
+          <option value="6GHz">6 GHz</option>
+        </Select>
+      </Field>
+      <Field label="Channel" error={e.channel?.message}>
+        <Select {...register('channel')}>
+          {CHANNELS[band].map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+      </Field>
+      <Field label="Lebar (MHz)" error={e.channel_width?.message}>
+        <Select {...register('channel_width')}>
+          {WIDTHS[band].map((w) => <option key={w} value={w}>{w}</option>)}
+        </Select>
+      </Field>
+      <Field label="TX power (dBm)" error={e.tx_power_dbm?.message}>
+        <Input type="number" step="0.5" {...register('tx_power_dbm')} />
+      </Field>
+      <Field label="SSID (pisahkan dengan koma)" className="col-span-2">
+        <Textarea rows={2} className="min-h-0" {...register('ssid_text')} />
+      </Field>
+      <Field label="Maks. klien" error={e.max_clients?.message}>
+        <Input type="number" {...register('max_clients')} />
+      </Field>
+      <div className="flex items-end justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={onDone}>Batal</Button>
+        <Button type="submit" size="sm" disabled={save.isPending}>Simpan</Button>
+      </div>
+    </form>
+  )
+}
+
+export function RadioEditor({ deviceId, radios, conflicted }: { deviceId: string; radios: Radio[]; conflicted?: Set<string> }) {
+  const { canWrite } = useAuth()
+  const del = useDeleteRadio()
+  const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const sorted = [...radios].sort((a, b) => a.band.localeCompare(b.band))
+
+  return (
+    <div className="flex flex-col gap-2">
+      {sorted.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">Belum ada data radio/channel.</p>}
+      {sorted.map((r) =>
+        editing === r.id ? (
+          <RadioForm key={r.id} deviceId={deviceId} radio={r} onDone={() => setEditing(null)} />
+        ) : (
+          <div key={r.id} className="flex items-start gap-3 rounded-lg border p-3">
+            <div className="flex size-10 shrink-0 flex-col items-center justify-center rounded-md text-white" style={{ background: channelColor(r.band, r.channel) }}>
+              <span className="text-[10px] leading-none opacity-80">CH</span>
+              <span className="text-sm font-bold leading-none">{r.channel}</span>
+            </div>
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium">{r.band}</span>
+                <span className="text-muted-foreground">· {r.channel_width} MHz</span>
+                {r.tx_power_dbm != null && <span className="text-muted-foreground">· {r.tx_power_dbm} dBm</span>}
+                {conflicted?.has(r.id) && <Badge tone="red">Bentrok</Badge>}
+              </div>
+              <p className="truncate text-xs text-muted-foreground">
+                {r.ssid_list.length ? r.ssid_list.join(', ') : 'Tanpa SSID'}
+                {r.max_clients ? ` · maks ${r.max_clients} klien` : ''}
+              </p>
+            </div>
+            {canWrite && (
+              <div className="flex shrink-0">
+                <Button size="icon" variant="ghost" onClick={() => setEditing(r.id)} aria-label="Edit radio"><Pencil /></Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="text-destructive"
+                  aria-label="Hapus radio"
+                  onClick={async () => {
+                    try {
+                      await del.mutateAsync(r.id)
+                      toast.success('Radio dihapus')
+                    } catch (err) {
+                      toast.error(errorMessage(err))
+                    }
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            )}
+          </div>
+        ),
+      )}
+      {editing === 'new' && <RadioForm deviceId={deviceId} onDone={() => setEditing(null)} />}
+      {canWrite && editing !== 'new' && (
+        <Button size="sm" variant="outline" onClick={() => setEditing('new')} className="self-start">
+          <Plus /> Tambah radio
+        </Button>
+      )}
+    </div>
+  )
+}

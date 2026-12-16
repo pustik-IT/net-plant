@@ -1,0 +1,301 @@
+import { useEffect } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import { unwrap } from '@/lib/query'
+import type { Tables, TablesInsert, TablesUpdate } from '@/types/database.types'
+
+export type Building = Tables<'buildings'>
+export type Floor = Tables<'floors'>
+export type Room = Tables<'rooms'>
+export type Device = Tables<'devices'>
+export type Radio = Tables<'ap_radios'>
+export type Cable = Tables<'cables'>
+export type Profile = Tables<'profiles'>
+export type ChangeLog = Tables<'change_logs'>
+
+export type FloorWithBuilding = Floor & { buildings: Pick<Building, 'id' | 'name'> | null }
+export type DeviceWithRelations = Device & {
+  floors: (Pick<Floor, 'id' | 'name' | 'building_id'> & { buildings: Pick<Building, 'id' | 'name'> | null }) | null
+  rooms: Pick<Room, 'id' | 'name'> | null
+  ap_radios: Radio[]
+}
+
+export const keys = {
+  buildings: ['buildings'] as const,
+  building: (id: string) => ['buildings', id] as const,
+  floors: (buildingId?: string) => ['floors', buildingId ?? 'all'] as const,
+  floor: (id: string) => ['floor', id] as const,
+  rooms: (floorId: string) => ['rooms', floorId] as const,
+  devices: ['devices'] as const,
+  floorDevices: (floorId: string) => ['devices', 'floor', floorId] as const,
+  cables: (floorId?: string) => ['cables', floorId ?? 'all'] as const,
+  radios: ['radios'] as const,
+  members: ['members'] as const,
+  logs: (table?: string) => ['logs', table ?? 'all'] as const,
+}
+
+// ---------------- Buildings ----------------
+export function useBuildings() {
+  return useQuery({
+    queryKey: keys.buildings,
+    queryFn: async () =>
+      unwrap(await supabase.from('buildings').select('*, floors(count)').order('name')) as (Building & { floors: { count: number }[] })[],
+  })
+}
+
+export function useBuilding(id: string) {
+  return useQuery({
+    queryKey: keys.building(id),
+    queryFn: async () => unwrap(await supabase.from('buildings').select('*').eq('id', id).single()),
+  })
+}
+
+export function useSaveBuilding() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesInsert<'buildings'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('buildings').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('buildings').insert(values).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.buildings }),
+  })
+}
+
+export function useDeleteBuilding() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('buildings').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+// ---------------- Floors ----------------
+export function useFloors(buildingId?: string) {
+  return useQuery({
+    queryKey: keys.floors(buildingId),
+    queryFn: async () => {
+      let q = supabase.from('floors').select('*, buildings(id, name)').order('level')
+      if (buildingId) q = q.eq('building_id', buildingId)
+      return unwrap(await q) as FloorWithBuilding[]
+    },
+  })
+}
+
+export function useFloor(id: string) {
+  return useQuery({
+    queryKey: keys.floor(id),
+    queryFn: async () => unwrap(await supabase.from('floors').select('*, buildings(id, name)').eq('id', id).single()) as FloorWithBuilding,
+  })
+}
+
+export function useSaveFloor() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: Partial<TablesInsert<'floors'>> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('floors').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('floors').insert(values as TablesInsert<'floors'>).select().single()),
+    onSuccess: (floor) => {
+      qc.invalidateQueries({ queryKey: ['floors'] })
+      qc.invalidateQueries({ queryKey: keys.floor(floor.id) })
+      qc.invalidateQueries({ queryKey: keys.buildings })
+      qc.invalidateQueries({ queryKey: keys.cables(floor.id) }) // panjang kabel ikut skala
+    },
+  })
+}
+
+export function useDeleteFloor() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('floors').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+// ---------------- Rooms ----------------
+export function useRooms(floorId: string) {
+  return useQuery({
+    queryKey: keys.rooms(floorId),
+    enabled: !!floorId,
+    queryFn: async () => unwrap(await supabase.from('rooms').select('*').eq('floor_id', floorId).order('name')),
+  })
+}
+
+export function useSaveRoom() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: Partial<TablesInsert<'rooms'>> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('rooms').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('rooms').insert(values as TablesInsert<'rooms'>).select().single()),
+    onSuccess: (room) => qc.invalidateQueries({ queryKey: keys.rooms(room.floor_id) }),
+  })
+}
+
+export function useDeleteRoom() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (room: Pick<Room, 'id' | 'floor_id'>) => {
+      unwrap(await supabase.from('rooms').delete().eq('id', room.id).select())
+      return room
+    },
+    onSuccess: (room) => {
+      qc.invalidateQueries({ queryKey: keys.rooms(room.floor_id) })
+      qc.invalidateQueries({ queryKey: keys.devices })
+    },
+  })
+}
+
+// ---------------- Devices ----------------
+const DEVICE_SELECT = '*, floors(id, name, building_id, buildings(id, name)), rooms(id, name), ap_radios(*)'
+
+export function useDevices() {
+  return useQuery({
+    queryKey: keys.devices,
+    queryFn: async () => unwrap(await supabase.from('devices').select(DEVICE_SELECT).order('name')) as DeviceWithRelations[],
+  })
+}
+
+export function useFloorDevices(floorId: string) {
+  return useQuery({
+    queryKey: keys.floorDevices(floorId),
+    queryFn: async () =>
+      unwrap(await supabase.from('devices').select(DEVICE_SELECT).eq('floor_id', floorId).order('name')) as DeviceWithRelations[],
+  })
+}
+
+function invalidateDevices(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: keys.devices })
+  qc.invalidateQueries({ queryKey: keys.radios })
+}
+
+export function useSaveDevice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: TablesUpdate<'devices'> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('devices').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('devices').insert(values as TablesInsert<'devices'>).select().single()),
+    onSuccess: () => invalidateDevices(qc),
+  })
+}
+
+export function useBulkInsertDevices() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (rows: TablesInsert<'devices'>[]) => unwrap(await supabase.from('devices').insert(rows).select()),
+    onSuccess: () => invalidateDevices(qc),
+  })
+}
+
+export function useDeleteDevice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('devices').delete().eq('id', id).select()),
+    onSuccess: () => {
+      invalidateDevices(qc)
+      qc.invalidateQueries({ queryKey: ['cables'] })
+    },
+  })
+}
+
+// ---------------- Radios ----------------
+export function useRadios() {
+  return useQuery({
+    queryKey: keys.radios,
+    queryFn: async () => unwrap(await supabase.from('ap_radios').select('*').order('band')),
+  })
+}
+
+export function useSaveRadio() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: Partial<TablesInsert<'ap_radios'>> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('ap_radios').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('ap_radios').insert(values as TablesInsert<'ap_radios'>).select().single()),
+    onSuccess: () => invalidateDevices(qc),
+  })
+}
+
+export function useDeleteRadio() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('ap_radios').delete().eq('id', id).select()),
+    onSuccess: () => invalidateDevices(qc),
+  })
+}
+
+// ---------------- Cables ----------------
+export function useCables(floorId?: string) {
+  return useQuery({
+    queryKey: keys.cables(floorId),
+    queryFn: async () => {
+      let q = supabase.from('cables').select('*').order('label')
+      if (floorId) q = q.eq('floor_id', floorId)
+      return unwrap(await q)
+    },
+  })
+}
+
+export function useSaveCable() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: Partial<TablesInsert<'cables'>> & { id?: string }) =>
+      id
+        ? unwrap(await supabase.from('cables').update(values).eq('id', id).select().single())
+        : unwrap(await supabase.from('cables').insert(values as TablesInsert<'cables'>).select().single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['cables'] }),
+  })
+}
+
+export function useDeleteCable() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('cables').delete().eq('id', id).select()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['cables'] }),
+  })
+}
+
+// ---------------- Members & logs ----------------
+export function useMembers() {
+  return useQuery({
+    queryKey: keys.members,
+    queryFn: async () => unwrap(await supabase.from('profiles').select('*').not('organization_id', 'is', null).order('created_at')),
+  })
+}
+
+export function useChangeLogs(table?: string, limit = 50) {
+  return useQuery({
+    queryKey: [...keys.logs(table), limit],
+    queryFn: async () => {
+      let q = supabase.from('change_logs').select('*').order('created_at', { ascending: false }).limit(limit)
+      if (table) q = q.eq('table_name', table)
+      return unwrap(await q)
+    },
+  })
+}
+
+// ---------------- Realtime ----------------
+/** Dengarkan perubahan perangkat/kabel/ruangan pada satu lantai dan segarkan cache */
+export function useFloorRealtime(floorId: string) {
+  const qc = useQueryClient()
+  useEffect(() => {
+    const channel = supabase
+      .channel(`floor-${floorId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'devices', filter: `floor_id=eq.${floorId}` }, () =>
+        qc.invalidateQueries({ queryKey: keys.devices }),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cables', filter: `floor_id=eq.${floorId}` }, () =>
+        qc.invalidateQueries({ queryKey: ['cables'] }),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `floor_id=eq.${floorId}` }, () =>
+        qc.invalidateQueries({ queryKey: keys.rooms(floorId) }),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ap_radios' }, () => qc.invalidateQueries({ queryKey: keys.devices }))
+      .subscribe()
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [floorId, qc])
+}
