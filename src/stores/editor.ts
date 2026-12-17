@@ -17,6 +17,8 @@ export type HistoryEntry = {
 type EditorState = {
   tool: Tool
   newDeviceType: Enums<'device_type'>
+  /** model katalog untuk perangkat baru (id ap_models / network_models); null = generik */
+  newModelId: string | null
   /** perangkat "belum ditempatkan" yang akan ditaruh di titik yang diketuk berikutnya (untuk layar sentuh) */
   placeDeviceId: string | null
   setPlaceDevice: (id: string | null) => void
@@ -33,7 +35,7 @@ type EditorState = {
   past: HistoryEntry[]
   future: HistoryEntry[]
   setTool: (tool: Tool) => void
-  setNewDeviceType: (t: Enums<'device_type'>) => void
+  setNewDeviceType: (t: Enums<'device_type'>, modelId?: string | null) => void
   select: (s: Selection) => void
   toggleLayer: (k: LayerKey) => void
   setSnap: (v: boolean) => void
@@ -51,6 +53,7 @@ type EditorState = {
 export const useEditor = create<EditorState>((set, get) => ({
   tool: 'select',
   newDeviceType: 'access_point',
+  newModelId: null,
   placeDeviceId: null,
   setPlaceDevice: (placeDeviceId) => set({ placeDeviceId, tool: placeDeviceId ? 'device' : 'select', draft: [], draftFromDevice: null }),
   wallMaterial: 'brick',
@@ -66,7 +69,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   past: [],
   future: [],
   setTool: (tool) => set({ tool, draft: [], draftFromDevice: null, placeDeviceId: null }),
-  setNewDeviceType: (newDeviceType) => set({ newDeviceType, tool: 'device', placeDeviceId: null }),
+  setNewDeviceType: (newDeviceType, newModelId = null) => set({ newDeviceType, newModelId, tool: 'device', placeDeviceId: null }),
   select: (selection) => set({ selection }),
   toggleLayer: (k) => set((s) => ({ layers: { ...s.layers, [k]: !s.layers[k] } })),
   setSnap: (snap) => set({ snap }),

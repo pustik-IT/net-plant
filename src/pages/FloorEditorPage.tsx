@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { PageLoader } from '@/components/ui/misc'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCables, useDevices, useFloor, useFloorRealtime, useRooms, useSaveFloor, useWalls } from '@/features/api'
+import { useApModels, useCables, useDevices, useFloor, useFloorRealtime, useNetworkModels, useRooms, useSaveFloor, useWalls } from '@/features/api'
 import { FloorCanvas, type FloorCanvasHandle } from '@/features/editor/FloorCanvas'
 import { useFloorActions, useSavingState } from '@/features/editor/actions'
 import { CablePanel, CalibrateDialog, DevicePanel, NewCableDialog, NewRoomDialog, RoomPanel, WallPanel } from '@/features/editor/Panels'
@@ -24,6 +24,7 @@ import type { Point } from '@/lib/geometry'
 import { Constants, type Enums } from '@/types/database.types'
 import { ENVIRONMENTS, SIGNAL_LEVELS, type Environment } from '@/lib/coverage'
 import { useModelMap } from '@/features/coverage/useCoverage'
+import { CATALOG_TYPES, CatalogPicker } from '@/features/editor/CatalogPicker'
 import { useCoverageSettings } from '@/stores/coverage'
 import { MATERIALS, type Material } from '@/lib/walls'
 import { useSurvey } from '@/features/survey/useSurvey'
@@ -80,7 +81,11 @@ export default function FloorEditorPage() {
 
   const ed = useEditor()
   const { tool, setTool, selection, select, layers, toggleLayer, snap, setSnap, gridM, setGridM, colorMode, setColorMode,
-    conflictThresholdM, past, future, undo, redo, resetDraft, resetHistory, newDeviceType, setNewDeviceType, placeDeviceId, setPlaceDevice } = ed
+    conflictThresholdM, past, future, undo, redo, resetDraft, resetHistory, newDeviceType, setNewDeviceType, newModelId, placeDeviceId, setPlaceDevice } = ed
+  const apCatalog = useApModels()
+  const netCatalog = useNetworkModels()
+  const catalog = useMemo(() => ({ ap: apCatalog.data ?? [], net: netCatalog.data ?? [] }), [apCatalog.data, netCatalog.data])
+  const pickedModel = newModelId ? [...catalog.ap, ...catalog.net].find((m) => m.id === newModelId) : undefined
 
   const cableParam = params.get('cable')
   useEffect(() => {
@@ -302,6 +307,8 @@ export default function FloorEditorPage() {
             Ketuk lokasi di denah untuk menaruh <b>{devicesQ.data?.find((d) => d.id === placeDeviceId)?.name}</b>.
             <button className="underline" onClick={() => setPlaceDevice(null)}>Batal</button>
           </span>
+        ) : tool === 'device' ? (
+          <>Klik/ketuk di denah untuk menaruh <b>{pickedModel ? `${pickedModel.brand} ${pickedModel.model}` : `${DEVICE_TYPE_LABEL[newDeviceType]} (generik)`}</b>{pickedModel && 'ports_rj45' in pickedModel ? ' — port dibuat otomatis dari spesifikasi' : ''}, atau seret dari panel kiri.</>
         ) : (
           TOOL_HINT[tool]
         )}
@@ -313,7 +320,7 @@ export default function FloorEditorPage() {
           <div className="absolute inset-0 z-20 bg-black/30 md:hidden" onClick={() => setShowPalette(false)} aria-hidden />
         )}
         {showPalette && (
-          <aside className="absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] shrink-0 overflow-y-auto border-r bg-card p-3 shadow-xl md:static md:z-auto md:w-60 md:shadow-none">
+          <aside className="absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] shrink-0 overflow-y-auto border-r bg-card p-3 shadow-xl md:static md:z-auto md:w-64 md:shadow-none">
             <div className="mb-3 flex items-center justify-between md:hidden">
               <span className="text-sm font-semibold">Panel denah</span>
               <button onClick={() => setShowPalette(false)} className="rounded-md p-1.5 hover:bg-muted" aria-label="Tutup panel"><X className="size-4" /></button>
@@ -327,7 +334,11 @@ export default function FloorEditorPage() {
                       key={t}
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('application/x-device-type', t)}
-                      onClick={() => { setNewDeviceType(t); closePaletteOnMobile() }}
+                      onClick={() => {
+                        setNewDeviceType(t)
+                        // switch/router/AP: biarkan panel terbuka agar model katalog bisa dipilih
+                        if (!CATALOG_TYPES.includes(t)) closePaletteOnMobile()
+                      }}
                       className={cn(
                         'flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs',
                         tool === 'device' && newDeviceType === t ? 'border-primary bg-accent' : 'hover:bg-muted',
@@ -339,6 +350,16 @@ export default function FloorEditorPage() {
                     </button>
                   ))}
                 </div>
+                {tool === 'device' && !placeDeviceId && CATALOG_TYPES.includes(newDeviceType) && (
+                  <CatalogPicker
+                    type={newDeviceType}
+                    selectedId={newModelId}
+                    onPick={(id) => {
+                      setNewDeviceType(newDeviceType, id)
+                      closePaletteOnMobile()
+                    }}
+                  />
+                )}
               </section>
             )}
             {canWrite && unplaced.length > 0 && (
@@ -496,6 +517,7 @@ export default function FloorEditorPage() {
             highlightId={highlightId}
             conflictedDeviceIds={conflictDeviceIds}
             unplacedDevices={unplaced}
+            catalog={catalog}
             onCableDrawn={setCableDraft}
             onRoomDrawn={setRoomDraft}
             onCalibrate={setCalibratePx}

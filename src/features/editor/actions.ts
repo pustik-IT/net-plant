@@ -7,7 +7,8 @@ import { pointInPolygon, toPoints, type Point } from '@/lib/geometry'
 import { DEVICE_TYPE_SHORT } from '@/lib/constants'
 import { errorMessage } from '@/lib/utils'
 import { useEditor } from '@/stores/editor'
-import type { Cable, Device, DeviceWithRelations, Floor, Room, Wall } from '@/features/api'
+import type { ApModel, Cable, Device, DeviceWithRelations, Floor, NetworkModel, Room, Wall } from '@/features/api'
+import { portsFromModel } from '@/lib/ports'
 import type { Enums, Json, TablesInsert } from '@/types/database.types'
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -55,10 +56,17 @@ export function useFloorActions(floor: Floor, devices: DeviceWithRelations[], ca
   )
 
   // ---------- Perangkat ----------
+  /**
+   * Tambah perangkat di titik p. Bila model katalog diberikan, merek/model/tautan katalog ikut terisi;
+   * untuk switch/router, port dibuat sekaligus dari spesifikasi (RJ45, SFP, PoE) agar kabel bisa langsung disambung ke port.
+   */
   const createDevice = useCallback(
-    (type: Enums<'device_type'>, p: Point) =>
+    (type: Enums<'device_type'>, p: Point, model?: { ap?: ApModel | null; net?: NetworkModel | null }) =>
       run(async () => {
         const n = devices.filter((d) => d.type === type).length + 1
+        const ap = type === 'access_point' ? model?.ap : null
+        const net = type === 'switch' || type === 'router' ? model?.net : null
+        const cat = ap ?? net
         const row: TablesInsert<'devices'> = {
           id: crypto.randomUUID(),
           floor_id: floor.id,
@@ -67,17 +75,29 @@ export function useFloorActions(floor: Floor, devices: DeviceWithRelations[], ca
           name: `${DEVICE_TYPE_SHORT[type]}-${floor.name.replace(/\s+/g, '')}-${String(n).padStart(2, '0')}`,
           pos_x: round(p.x),
           pos_y: round(p.y),
-          mount: type === 'access_point' ? 'ceiling' : type === 'lan_port' ? 'wall' : null,
+          mount: type === 'access_point' ? 'ceiling' : type === 'lan_port' ? 'wall' : net?.form_factor === 'rack' ? 'rack' : null,
+          ...(cat ? { brand: cat.brand, model: cat.model } : {}),
+          ...(ap ? { ap_model_id: ap.id } : {}),
+          ...(net ? { network_model_id: net.id } : {}),
         }
-        unwrap(await supabase.from('devices').insert(row).select().single())
+        const ports: TablesInsert<'device_ports'>[] = net
+          ? portsFromModel(net).map((d) => ({ id: crypto.randomUUID(), device_id: row.id!, name: d.name, position: d.position, kind: d.kind, speed: d.speed, poe: d.poe }))
+          : []
+        const insert = async () => {
+          unwrap(await supabase.from('devices').insert(row).select().single())
+          if (ports.length) unwrap(await supabase.from('device_ports').insert(ports).select('id'))
+        }
+        await insert()
+        if (ports.length) qc.invalidateQueries({ queryKey: ['ports'] })
         select({ kind: 'device', id: row.id! })
         push({
-          label: 'Tambah perangkat',
+          label: cat ? `Tambah ${cat.brand} ${cat.model}` : 'Tambah perangkat',
+          // port ikut terhapus (on delete cascade)
           undo: () => run(async () => void unwrap(await supabase.from('devices').delete().eq('id', row.id!).select())),
-          redo: () => run(async () => void unwrap(await supabase.from('devices').insert(row).select())),
+          redo: () => run(insert),
         })
       }),
-    [devices, floor.id, floor.name, rooms, run, push, select],
+    [devices, floor.id, floor.name, rooms, run, push, select, qc],
   )
 
   /** Pindah perangkat + ikut geser ujung kabel yang terhubung */

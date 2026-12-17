@@ -9,7 +9,7 @@ import { CABLE_COLOR, DEVICE_TYPE_COLOR, DEVICE_TYPE_SHORT, STATUS_COLOR } from 
 import type { Cable, DeviceWithRelations, Floor, Room, Wall } from '@/features/api'
 import type { FloorActions } from './actions'
 import type { Enums } from '@/types/database.types'
-import type { ApModel } from '@/features/api'
+import type { ApModel, NetworkModel } from '@/features/api'
 import { SIGNAL_LEVELS, rssiAt, type CoverageResult, type Environment } from '@/lib/coverage'
 import { coverageFor } from '@/features/coverage/useCoverage'
 import { MATERIALS, isMaterial, wallLoss, wallSegments } from '@/lib/walls'
@@ -34,6 +34,8 @@ type Props = {
   highlightId?: string | null
   conflictedDeviceIds: Set<string>
   unplacedDevices: DeviceWithRelations[]
+  /** katalog model untuk perangkat baru dari panel */
+  catalog?: { ap: ApModel[]; net: NetworkModel[] }
   onCableDrawn: (draft: { path: Point[]; from: string | null; to: string | null }) => void
   onRoomDrawn: (polygon: Point[]) => void
   onCalibrate: (pxDistance: number) => void
@@ -48,7 +50,9 @@ type Props = {
 const ICON_R = 13
 
 export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCanvas(props, ref) {
-  const { floor, imageUrl, devices, cables, rooms, canWrite, actions, highlightId, conflictedDeviceIds, unplacedDevices } = props
+  const { floor, imageUrl, devices, cables, rooms, canWrite, actions, highlightId, conflictedDeviceIds, unplacedDevices, catalog } = props
+  const modelById = (id: string | null) =>
+    id ? { ap: catalog?.ap.find((m) => m.id === id) ?? null, net: catalog?.net.find((m) => m.id === id) ?? null } : undefined
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -263,7 +267,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
         if (pending) {
           void actions.placeDevice(pending, p)
           useEditor.getState().setPlaceDevice(null)
-        } else void actions.createDevice(newDeviceType, p)
+        } else void actions.createDevice(newDeviceType, p, modelById(useEditor.getState().newModelId))
         break
       }
       case 'cable':
@@ -367,7 +371,7 @@ export const FloorCanvas = forwardRef<FloorCanvasHandle, Props>(function FloorCa
       const d = unplacedDevices.find((x) => x.id === existing)
       if (d) void actions.placeDevice(d, p)
     } else if (type) {
-      void actions.createDevice(type, p)
+      void actions.createDevice(type, p, modelById(e.dataTransfer.getData('application/x-device-model') || null))
     }
   }
 
