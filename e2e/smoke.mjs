@@ -22,7 +22,7 @@ const PAGES = [
   { menu: 'Channel Planner', path: 'channels', expect: /Channel Planner/ },
   { menu: 'WiFi Analyzer', path: 'analyzer', expect: /WiFi Analyzer/ },
   { menu: 'IP & VLAN', path: 'ipam', expect: /IP, VLAN & SSID/ },
-  { menu: 'Laporan', path: 'reports', expect: /Laporan Kondisi Perangkat/ },
+  { menu: 'Laporan', path: 'reports', expect: /Kapasitas jaringan/ },
   { menu: 'Estimasi Biaya', path: 'cost', expect: /Estimasi Biaya/ },
   { menu: 'Katalog Perangkat', path: 'models', expect: /Katalog Perangkat/ },
   { menu: 'Pengaturan', path: 'settings', expect: /Pengaturan/ },

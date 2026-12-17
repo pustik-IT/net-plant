@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { AlertTriangle, FileSpreadsheet, FileText } from 'lucide-react'
 import { PageContainer } from '@/components/layout/AppLayout'
-import { PageHeader, PageLoader, tableCls } from '@/components/ui/misc'
+import { PageHeader, PageLoader, Tabs, tableCls } from '@/components/ui/misc'
+import { CapacityView } from '@/features/reports/CapacityView'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Field, Select } from '@/components/ui/input'
@@ -42,6 +43,22 @@ function Tile({ label, value, sub, tone }: { label: string; value: string | numb
 }
 
 export default function ReportsPage() {
+  const [tab, setTab] = useState('kondisi')
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Laporan"
+        description="Laporan untuk tim IT support & pimpinan, siap diekspor ke PDF dan Excel."
+      />
+      <div className="mb-4">
+        <Tabs value={tab} onChange={setTab} items={[{ value: 'kondisi', label: 'Kondisi perangkat' }, { value: 'kapasitas', label: 'Kapasitas jaringan' }]} />
+      </div>
+      {tab === 'kondisi' ? <ConditionView /> : <CapacityView />}
+    </PageContainer>
+  )
+}
+
+function ConditionView() {
   const { organization } = useAuth()
   const [pk, setPk] = useState<PeriodKey>('30d')
   const [building, setBuilding] = useState('')
@@ -73,19 +90,8 @@ export default function ReportsPage() {
   const t = report.totals
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="Laporan Kondisi Perangkat"
-        description="Ringkasan kondisi, uptime, perangkat bermasalah, perawatan, dan garansi untuk tim IT support & pimpinan."
-        actions={
-          <>
-            <Button variant="outline" onClick={() => exportDeviceReportXlsx(report, meta).catch((e) => toast.error(errorMessage(e)))}><FileSpreadsheet /> Excel</Button>
-            <Button onClick={() => exportDeviceReportPdf(report, meta).catch((e) => toast.error(errorMessage(e)))}><FileText /> PDF</Button>
-          </>
-        }
-      />
-
-      <div className="mb-4 flex flex-wrap gap-3">
+    <>
+      <div className="mb-4 flex flex-wrap items-end gap-3">
         <Field label="Periode" className="w-48">
           <Select value={pk} onChange={(e) => setPk(e.target.value as PeriodKey)}>
             <option value="7d">7 hari terakhir</option>
@@ -100,7 +106,11 @@ export default function ReportsPage() {
             {(buildings.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </Select>
         </Field>
-        <p className="self-end pb-2 text-xs text-muted-foreground">Periode: {p.label}</p>
+        <p className="pb-2 text-xs text-muted-foreground">Periode: {p.label}</p>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" onClick={() => exportDeviceReportXlsx(report, meta).catch((e) => toast.error(errorMessage(e)))}><FileSpreadsheet /> Excel</Button>
+          <Button onClick={() => exportDeviceReportPdf(report, meta).catch((e) => toast.error(errorMessage(e)))}><FileText /> PDF</Button>
+        </div>
       </div>
 
       {t.monitored === 0 && (
@@ -186,6 +196,6 @@ export default function ReportsPage() {
         Uptime dihitung dari riwayat status agen pemantau dalam periode. {report.dataIssues > 0 && `${report.dataIssues} perangkat datanya perlu dirapikan (lihat Dashboard). `}
         PDF berisi ringkasan + lampiran daftar seluruh perangkat; Excel berisi lembar Ringkasan, Per gedung, Perangkat, dan Pengingat.
       </p>
-    </PageContainer>
+    </>
   )
 }

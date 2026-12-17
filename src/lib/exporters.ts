@@ -461,3 +461,83 @@ export async function exportDeviceReportXlsx(r: import('./deviceReport').DeviceR
   ]).toBlob()
   downloadBlob(blob, `laporan-kondisi-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
+
+// ---------------- Laporan kapasitas jaringan ----------------
+const LEVEL_TEXT: Record<string, string> = { ok: 'Aman', warn: 'Waspada', full: 'Penuh', unknown: '-' }
+const pct0 = (r: number | null) => (r == null ? '-' : `${Math.round(r * 100)}%`)
+
+export async function exportCapacityPdf(r: import('./capacityReport').CapacityReport, meta: { orgName?: string; scope: string }) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const teal: [number, number, number] = [15, 118, 110]
+  let y = 16
+  doc.setFontSize(16)
+  doc.text('Laporan Kapasitas Jaringan', 14, y)
+  doc.setFontSize(9)
+  doc.setTextColor(90)
+  doc.text(`${meta.orgName ? meta.orgName + ' - ' : ''}${meta.scope}  -  Dibuat ${today()}`, 14, (y += 6))
+  doc.setTextColor(0)
+  const after = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+  const section = (title: string) => {
+    if (y > 250) { doc.addPage(); y = 16 }
+    doc.setFontSize(11); doc.setTextColor(...teal); doc.text(title, 14, (y += 9)); doc.setTextColor(0); y += 2
+  }
+  const levelColor = (txt: string): [number, number, number] | null => (txt === 'Penuh' ? [185, 28, 28] : txt === 'Waspada' ? [180, 83, 9] : null)
+  const table = (head: string[], body: (string | number)[][], levelCols: number[] = []) => {
+    autoTable(doc, {
+      startY: y, head: [head], body: body.map((row) => row.map(String)), styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: teal }, margin: { left: 14, right: 14 },
+      didParseCell: (h) => {
+        if (h.section === 'body' && levelCols.includes(h.column.index)) {
+          const c = levelColor(String(h.cell.raw))
+          if (c) { h.cell.styles.textColor = c; h.cell.styles.fontStyle = 'bold' }
+        }
+      },
+    })
+    y = after()
+  }
+  const s = r.summary
+  section('Ringkasan')
+  table(['Switch/router', 'Port bebas', 'Port penuh', 'Port waspada', 'PoE penuh', 'PoE waspada', 'VLAN penuh/waspada', 'Lantai bentrok'],
+    [[s.switches, s.freePorts, s.portsFull, s.portsWarn, s.poeOver, s.poeWarn, `${s.vlansFull} / ${s.vlansWarn}`, s.floorsWithConflicts]])
+
+  section(`Rekomendasi (${r.recommendations.length})`)
+  if (r.recommendations.length) table(['Prioritas', 'Tindakan'], r.recommendations.map((x) => [x.level === 'full' ? 'Penuh' : 'Waspada', x.text]), [0])
+  else { doc.setFontSize(9); doc.text('Kapasitas aman, tidak ada tindakan mendesak.', 14, (y += 5)) }
+
+  section('Port & PoE per switch/router')
+  table(['Perangkat', 'Lokasi', 'Port (pakai/total)', 'Port', 'Status', 'PoE (W)', 'PoE', 'Status'],
+    r.switches.map((x) => [x.name + (x.portsEstimated ? ' *' : ''), x.location, `${x.portsUsed}/${x.portsTotal || '?'}`, pct0(x.portRatio), LEVEL_TEXT[x.portLevel], x.poeBudgetW ? `${x.poeUsedW}/${x.poeBudgetW}` : '-', pct0(x.poeRatio), LEVEL_TEXT[x.poeLevel]]), [4, 7])
+  if (r.switches.some((x) => x.portsEstimated)) { doc.setFontSize(7); doc.setTextColor(120); doc.text('* port belum dibuat; jumlah dari katalog, terpakai dihitung dari jumlah kabel.', 14, (y += 4)); doc.setTextColor(0) }
+
+  section('IP statis per VLAN')
+  if (r.vlans.length) table(['VLAN', 'Nama', 'Subnet', 'Pool statis', 'Terpakai', 'Sisa', '%', 'Status'], r.vlans.map((v) => [v.vlanId, v.name, v.subnet, v.pool, v.used, v.free, pct0(v.ratio), LEVEL_TEXT[v.level]]), [7])
+  else { doc.setFontSize(9); doc.text('Belum ada VLAN terdaftar.', 14, (y += 5)) }
+
+  section('Kepadatan AP & bentrok channel per lantai')
+  table(['Lantai', 'AP', 'Luas (m2)', 'm2 per AP', 'Bentrok 2.4 GHz', 'Bentrok 5 GHz', 'Channel 2.4 GHz dipakai'],
+    r.floors.map((f) => [f.location, f.aps, f.areaM2 ?? '-', f.m2PerAp ?? '-', f.conflicts24, f.conflicts5, Object.entries(f.ch24).map(([c, n]) => `ch${c}: ${n}`).join(', ') || '-']))
+
+  const pages = doc.getNumberOfPages()
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140); doc.text(`NetPlant - Laporan Kapasitas Jaringan - halaman ${i}/${pages}`, 196, 290, { align: 'right' }) }
+  doc.save(`laporan-kapasitas-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
+export async function exportCapacityXlsx(r: import('./capacityReport').CapacityReport, meta: { orgName?: string; scope: string }) {
+  const bold = (v: string) => ({ value: v, fontWeight: 'bold' as const, backgroundColor: '#E2E8F0' })
+  const lv = (l: string) => ({ value: LEVEL_TEXT[l], textColor: l === 'full' ? '#B91C1C' : l === 'warn' ? '#B45309' : undefined })
+  const pc = (x: number | null) => (x == null ? '' : { value: x, format: '0%' })
+  const rek: Row[] = [[{ value: 'Laporan Kapasitas Jaringan', fontWeight: 'bold', fontSize: 14 }], [`${meta.orgName ?? ''} · ${meta.scope} · Dibuat ${today()}`], [],
+    [bold('Prioritas'), bold('Tindakan')], ...r.recommendations.map((x) => [lv(x.level), x.text] as Row)]
+  const sw: Row[] = [['Perangkat', 'Tipe', 'Lokasi', 'Model', 'Port total', 'Port terpakai', 'Port bebas', 'Port %', 'Status port', 'Estimasi?', 'PoE budget (W)', 'PoE terpakai (W)', 'PoE %', 'Status PoE'].map(bold),
+    ...r.switches.map((x) => [x.name, x.type, x.location, x.model, x.portsTotal, x.portsUsed, x.portsFree, pc(x.portRatio), lv(x.portLevel), x.portsEstimated ? 'Ya' : '', x.poeBudgetW ?? '', x.poeUsedW, pc(x.poeRatio), lv(x.poeLevel)] as Row)]
+  const vl: Row[] = [['VLAN', 'Nama', 'Subnet', 'Pool statis', 'Terpakai', 'Sisa', '%', 'Status'].map(bold),
+    ...r.vlans.map((v) => [v.vlanId, v.name, v.subnet, v.pool, v.used, v.free, pc(v.ratio), lv(v.level)] as Row)]
+  const fl: Row[] = [['Lantai', 'Jumlah AP', 'Luas (m²)', 'm² per AP', 'Bentrok 2.4 GHz', 'Bentrok 5 GHz', 'Channel 2.4 GHz'].map(bold),
+    ...r.floors.map((f) => [f.location, f.aps, f.areaM2 ?? '', f.m2PerAp ?? '', f.conflicts24, f.conflicts5, Object.entries(f.ch24).map(([c, n]) => `ch${c}: ${n}`).join(', ')] as Row)]
+  const blob = await writeXlsxFile([
+    { sheet: 'Rekomendasi', data: rek, columns: [{ width: 12 }, { width: 110 }] },
+    { sheet: 'Switch & PoE', data: sw, columns: [{ width: 22 }, { width: 9 }, { width: 28 }, { width: 28 }, ...Array(10).fill({ width: 12 })] },
+    { sheet: 'VLAN', data: vl, columns: [{ width: 8 }, { width: 18 }, { width: 18 }, ...Array(5).fill({ width: 11 })] },
+    { sheet: 'Lantai', data: fl, columns: [{ width: 30 }, ...Array(5).fill({ width: 13 }), { width: 30 }] },
+  ]).toBlob()
+  downloadBlob(blob, `laporan-kapasitas-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
