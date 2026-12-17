@@ -1,6 +1,6 @@
 // Laporan Kondisi Perangkat: uptime dari riwayat status, ringkasan per gedung, perangkat bermasalah,
 // perawatan & garansi. Murni fungsi (tanpa akses database) agar mudah diuji.
-import { reminders, type Reminder } from './maintenance'
+import { reminders, todayIso, type Reminder } from './maintenance'
 import { deviceIssues } from './dataQuality'
 import type { Band } from './channel-utils'
 
@@ -106,12 +106,16 @@ export function buildDeviceReport(
   logs: RLog[],
   start: Date,
   end: Date,
-  today = new Date().toISOString().slice(0, 10),
+  today = todayIso(),
 ): DeviceReport {
   const mon = new Map(monitor.filter((m) => m.enabled).map((m) => [m.device_id, m]))
   const evBy = new Map<string, REvent[]>()
   for (const e of events) evBy.set(e.device_id, [...(evBy.get(e.device_id) ?? []), e])
-  const inPeriod = (d: string) => d >= start.toISOString().slice(0, 10) && d <= end.toISOString().slice(0, 10)
+  // tanggal lokal (bukan UTC) agar pekerjaan tgl 30 Nov tidak masuk laporan Desember di zona WIB/WITA;
+  // akhir periode eksklusif (mis. 1 Jan 00:00 untuk laporan Desember)
+  const from = todayIso(start)
+  const to = todayIso(new Date(+end - 1))
+  const inPeriod = (d: string) => d.slice(0, 10) >= from && d.slice(0, 10) <= to
   const periodLogs = logs.filter((l) => inPeriod(l.performed_at))
   const issuesBy = new Map(deviceIssues(devices).map((x) => [x.id, x.issues.map((i) => i.text)]))
 

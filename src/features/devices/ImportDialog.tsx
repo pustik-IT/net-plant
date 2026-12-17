@@ -12,7 +12,7 @@ import { unwrap } from '@/lib/query'
 import { downloadImportTemplate } from '@/lib/exporters'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAllRooms, useApModels, useDevices, useFloors, useNetworkModels } from '@/features/api'
-import { rowsToObjects, validateImport, type ParsedImportRow } from './importer'
+import { rowsToObjects, updatePatch, validateImport, type ParsedImportRow } from './importer'
 import { isRuijieExport, ruijieToTemplate, type RuijieSummary } from './ruijie'
 import { normalizeMac } from '@/lib/validators'
 import type { TablesUpdate } from '@/types/database.types'
@@ -91,14 +91,8 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     try {
       if (toInsert.length) unwrap(await supabase.from('devices').insert(toInsert.map((r) => r.device!)).select('id'))
       for (const r of toUpdate) {
-        const d = r.device!
-        // perbarui data teknis saja; nama, lokasi, dan catatan yang sudah diatur di NetPlant tidak ditimpa
-        const patch: TablesUpdate<'devices'> = {
-          brand: d.brand, model: d.model, serial_number: d.serial_number, mac_address: d.mac_address, ip_address: d.ip_address, firmware: d.firmware,
-          ...(d.ap_model_id ? { ap_model_id: d.ap_model_id } : {}),
-          ...(d.network_model_id ? { network_model_id: d.network_model_id } : {}),
-        }
-        unwrap(await supabase.from('devices').update(patch).eq('id', r.updateId!).select('id'))
+        const patch: TablesUpdate<'devices'> = updatePatch(r.device!)
+        if (Object.keys(patch).length) unwrap(await supabase.from('devices').update(patch).eq('id', r.updateId!).select('id'))
       }
       const radios = toInsert.flatMap((r) => r.radios.map((x) => ({ device_id: r.device!.id!, band: x.band, channel: x.channel, channel_width: 20 })))
       if (radios.length) unwrap(await supabase.from('ap_radios').insert(radios).select('id'))

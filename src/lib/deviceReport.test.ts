@@ -64,3 +64,17 @@ describe('buildDeviceReport', () => {
     expect(formatDuration(1500)).toBe('1 h 1 j')
   })
 })
+
+describe('periode memakai tanggal lokal', () => {
+  it('akhir periode eksklusif: pekerjaan tgl 1 bulan berikutnya tidak ikut', () => {
+    const s = new Date(2026, 11, 1) // 1 Des lokal
+    const e = new Date(2027, 0, 1) // 1 Jan lokal (eksklusif)
+    const r = buildDeviceReport([dev('a')], [], [], [
+      { device_id: 'a', performed_at: '2026-11-30', next_due: null, kind: 'inspeksi', cost: 1, downtime_minutes: 0 },
+      { device_id: 'a', performed_at: '2026-12-01', next_due: null, kind: 'inspeksi', cost: 10, downtime_minutes: 0 },
+      { device_id: 'a', performed_at: '2026-12-31', next_due: null, kind: 'inspeksi', cost: 100, downtime_minutes: 0 },
+      { device_id: 'a', performed_at: '2027-01-01', next_due: null, kind: 'inspeksi', cost: 1000, downtime_minutes: 0 },
+    ], s, e, '2027-01-02')
+    expect(r.maintenance.cost).toBe(110)
+  })
+})

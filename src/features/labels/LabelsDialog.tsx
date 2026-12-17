@@ -1,3 +1,4 @@
+import { fileDate } from '@/lib/exporters'
 import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
@@ -74,7 +75,7 @@ export function LabelsDialog({ onClose, deviceIds, cableIds, initialTab }: {
     setBusy(true)
     try {
       const doc = await buildLabelsPdf(items, size)
-      doc.save(`label-qr-${new Date().toISOString().slice(0, 10)}.pdf`)
+      doc.save(`label-qr-${fileDate()}.pdf`)
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {

@@ -78,3 +78,12 @@ describe('impor ekspor Ruijie Cloud', () => {
     expect(noUpd[1].errors).toContain('MAC AA:BB:CC:00:00:02 duplikat')
   })
 })
+
+describe('impor ulang', () => {
+  it('sel kosong tidak menghapus data yang sudah ada', async () => {
+    const { updatePatch } = await import('./importer')
+    expect(updatePatch({ name: 'X', type: 'access_point', brand: 'Ruijie', model: 'RG-AP720-L', ip_address: null, serial_number: '', firmware: 'v2', mac_address: 'AA:BB:CC:00:00:01', ap_model_id: null })).toEqual({
+      brand: 'Ruijie', model: 'RG-AP720-L', firmware: 'v2', mac_address: 'AA:BB:CC:00:00:01',
+    })
+  })
+})

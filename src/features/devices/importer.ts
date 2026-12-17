@@ -173,3 +173,18 @@ export function validateImport(
     return { line: idx + 2, raw, device, radios, errors, updateId, catalogMatched: !!(ids.ap_model_id || ids.network_model_id) }
   })
 }
+
+/**
+ * Perubahan untuk perangkat yang sudah ada saat impor ulang: hanya data teknis yang TERISI di file.
+ * Sel kosong berarti "jangan ubah" (tidak menghapus IP/serial yang sudah tercatat);
+ * nama, lokasi, dan catatan yang diatur di NetPlant tidak pernah ditimpa.
+ */
+export function updatePatch(d: TablesInsert<'devices'>) {
+  const keys = ['brand', 'model', 'serial_number', 'mac_address', 'ip_address', 'firmware', 'ap_model_id', 'network_model_id'] as const
+  const patch: Partial<Record<(typeof keys)[number], string>> = {}
+  for (const k of keys) {
+    const v = d[k]
+    if (v != null && String(v).trim() !== '') patch[k] = String(v)
+  }
+  return patch
+}

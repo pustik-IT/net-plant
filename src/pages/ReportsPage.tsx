@@ -63,7 +63,7 @@ function ConditionView() {
   const [pk, setPk] = useState<PeriodKey>('30d')
   const [building, setBuilding] = useState('')
   const p = useMemo(() => period(pk), [pk])
-  const sinceIso = useMemo(() => p.start.toISOString().slice(0, 10), [p])
+  const sinceIso = useMemo(() => p.start.toISOString(), [p])
 
   const devices = useDevices()
   const buildings = useBuildings()

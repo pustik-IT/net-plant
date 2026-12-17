@@ -30,6 +30,9 @@ export function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
+/** tanggal lokal YYYY-MM-DD untuk nama file */
+export const fileDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 const today = () => new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -230,7 +233,7 @@ export function inventoryRows(devices: DeviceWithRelations[]): InventoryRow[] {
 
 export function exportInventoryCsv(devices: DeviceWithRelations[]) {
   const csv = Papa.unparse(inventoryRows(devices), { columns: [...INVENTORY_COLUMNS] })
-  downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), `inventaris-perangkat-${new Date().toISOString().slice(0, 10)}.csv`)
+  downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), `inventaris-perangkat-${fileDate()}.csv`)
 }
 
 export async function exportInventoryXlsx(devices: DeviceWithRelations[]) {
@@ -240,7 +243,7 @@ export async function exportInventoryXlsx(devices: DeviceWithRelations[]) {
     ...rows.map((r) => INVENTORY_COLUMNS.map((c) => r[c])),
   ]
   const blob = await writeXlsxFile(data).toBlob()
-  downloadBlob(blob, `inventaris-perangkat-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  downloadBlob(blob, `inventaris-perangkat-${fileDate()}.xlsx`)
 }
 
 export function downloadImportTemplate() {
@@ -301,7 +304,7 @@ export async function exportBomXlsx(bom: import('./bom').BomResult, meta: BomExp
     columns: [{ width: 5 }, { width: 18 }, { width: 34 }, { width: 40 }, { width: 9 }, { width: 8 }, { width: 18 }, { width: 18 }],
     sheet: 'BOM',
   }).toBlob()
-  downloadBlob(blob, `estimasi-biaya-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  downloadBlob(blob, `estimasi-biaya-${slug(meta.scope)}-${fileDate()}.xlsx`)
 }
 
 export async function exportBomPdf(bom: import('./bom').BomResult, meta: BomExportMeta & { orgName?: string }) {
@@ -346,7 +349,7 @@ export async function exportBomPdf(bom: import('./bom').BomResult, meta: BomExpo
   doc.setFontSize(8)
   doc.setTextColor(90)
   notes.forEach((n, i) => doc.text(`* ${n}`, 14, y + i * 4.2))
-  doc.save(`estimasi-biaya-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+  doc.save(`estimasi-biaya-${slug(meta.scope)}-${fileDate()}.pdf`)
 }
 
 // ---------------- Laporan kondisi perangkat ----------------
@@ -431,7 +434,7 @@ export async function exportDeviceReportPdf(r: import('./deviceReport').DeviceRe
     doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140)
     doc.text(`NetPlant - Laporan Kondisi Perangkat - halaman ${i}/${pages}`, W - 14, 290, { align: 'right' })
   }
-  doc.save(`laporan-kondisi-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+  doc.save(`laporan-kondisi-${slug(meta.scope)}-${fileDate()}.pdf`)
 }
 
 export async function exportDeviceReportXlsx(r: import('./deviceReport').DeviceReport, meta: DeviceReportMeta) {
@@ -459,7 +462,7 @@ export async function exportDeviceReportXlsx(r: import('./deviceReport').DeviceR
     { sheet: 'Perangkat', data: perangkat, columns: [{ width: 22 }, { width: 13 }, { width: 28 }, { width: 26 }, { width: 12 }, { width: 9 }, { width: 11 }, { width: 14 }, { width: 10 }, { width: 7 }, { width: 12 }, { width: 10 }, { width: 14 }, { width: 9 }, { width: 50 }] },
     { sheet: 'Pengingat', data: pengingat, columns: [{ width: 22 }, { width: 10 }, { width: 12 }, { width: 50 }] },
   ]).toBlob()
-  downloadBlob(blob, `laporan-kondisi-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  downloadBlob(blob, `laporan-kondisi-${slug(meta.scope)}-${fileDate()}.xlsx`)
 }
 
 // ---------------- Laporan kapasitas jaringan ----------------
@@ -518,7 +521,7 @@ export async function exportCapacityPdf(r: import('./capacityReport').CapacityRe
 
   const pages = doc.getNumberOfPages()
   for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140); doc.text(`NetPlant - Laporan Kapasitas Jaringan - halaman ${i}/${pages}`, 196, 290, { align: 'right' }) }
-  doc.save(`laporan-kapasitas-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+  doc.save(`laporan-kapasitas-${slug(meta.scope)}-${fileDate()}.pdf`)
 }
 
 export async function exportCapacityXlsx(r: import('./capacityReport').CapacityReport, meta: { orgName?: string; scope: string }) {
@@ -539,5 +542,5 @@ export async function exportCapacityXlsx(r: import('./capacityReport').CapacityR
     { sheet: 'VLAN', data: vl, columns: [{ width: 8 }, { width: 18 }, { width: 18 }, ...Array(5).fill({ width: 11 })] },
     { sheet: 'Lantai', data: fl, columns: [{ width: 30 }, ...Array(5).fill({ width: 13 }), { width: 30 }] },
   ]).toBlob()
-  downloadBlob(blob, `laporan-kapasitas-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  downloadBlob(blob, `laporan-kapasitas-${slug(meta.scope)}-${fileDate()}.xlsx`)
 }
