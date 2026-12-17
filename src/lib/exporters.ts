@@ -348,3 +348,116 @@ export async function exportBomPdf(bom: import('./bom').BomResult, meta: BomExpo
   notes.forEach((n, i) => doc.text(`* ${n}`, 14, y + i * 4.2))
   doc.save(`estimasi-biaya-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
 }
+
+// ---------------- Laporan kondisi perangkat ----------------
+export interface DeviceReportMeta {
+  orgName?: string
+  scope: string
+  periodLabel: string
+}
+
+const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
+const pctText = (p: number | null) => (p == null ? '-' : `${p.toLocaleString('id-ID')}%`)
+
+export async function exportDeviceReportPdf(r: import('./deviceReport').DeviceReport, meta: DeviceReportMeta) {
+  const { formatDuration } = await import('./deviceReport')
+  const { KIND_LABEL } = await import('./maintenance')
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const W = doc.internal.pageSize.getWidth()
+  const teal: [number, number, number] = [15, 118, 110]
+  let y = 16
+  doc.setFontSize(16)
+  doc.text('Laporan Kondisi Perangkat', 14, y)
+  doc.setFontSize(9)
+  doc.setTextColor(90)
+  doc.text(`${meta.orgName ? meta.orgName + ' - ' : ''}${meta.scope}  -  Periode ${meta.periodLabel}  -  Dibuat ${today()}`, 14, (y += 6))
+  doc.setTextColor(0)
+  const after = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+  const section = (title: string) => {
+    if (y > 250) { doc.addPage(); y = 16 }
+    doc.setFontSize(11)
+    doc.setTextColor(...teal)
+    doc.text(title, 14, (y += 9))
+    doc.setTextColor(0)
+    y += 2
+  }
+  const table = (head: string[], body: (string | number)[][], opts: Record<string, unknown> = {}) => {
+    autoTable(doc, { startY: y, head: [head], body: body.map((row) => row.map(String)), styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: teal }, margin: { left: 14, right: 14 }, ...opts })
+    y = after()
+  }
+
+  const t = r.totals
+  section('Ringkasan')
+  table(['Total', 'Aktif', 'Maintenance', 'Rusak', 'Nonaktif', 'Dipantau', 'Online / Offline kini', 'Uptime rata-rata', 'Waktu mati', 'Putus'], [[
+    t.devices, t.byStatus.active ?? 0, t.byStatus.maintenance ?? 0, t.byStatus.broken ?? 0, t.byStatus.inactive ?? 0,
+    t.monitored, t.monitored ? `${t.onlineNow} / ${t.offlineNow}` : '-', pctText(t.avgUptime), t.monitored ? formatDuration(t.downMinutes) : '-', t.monitored ? t.drops : '-',
+  ]], { styles: { fontSize: 8, cellPadding: 1.6, halign: 'center' } })
+  if (!t.monitored) {
+    doc.setFontSize(8); doc.setTextColor(150, 90, 0)
+    doc.text('Belum ada perangkat yang dipantau: uptime & status online belum tersedia (pasang agen pemantau di Pengaturan).', 14, (y += 5))
+    doc.setTextColor(0)
+  }
+
+  section('Per gedung')
+  table(['Gedung', 'Total', 'Aktif', 'Rusak', 'Maint.', 'Nonaktif', 'Dipantau', 'Offline kini', 'Uptime'],
+    r.buildings.map((b) => [b.building, b.total, b.active, b.broken, b.maintenance, b.inactive, b.monitored, b.monitored ? b.offlineNow : '-', pctText(b.avgUptime)]))
+
+  section(`Perangkat bermasalah (${r.problems.length})`)
+  if (r.problems.length)
+    table(['Perangkat', 'Lokasi', 'Status', 'Kondisi kini', 'Uptime', 'Putus', 'Waktu mati'],
+      r.problems.map((p) => [p.name, p.location, STATUS_LABEL[p.status as keyof typeof STATUS_LABEL] ?? p.status, p.onlineNow == null ? '-' : p.onlineNow ? 'Online' : `Offline${p.lastSeen ? ` sejak ${fmtDate(p.lastSeen)}` : ''}`, pctText(p.pct), p.drops, formatDuration(p.downMinutes)]))
+  else { doc.setFontSize(9); doc.text('Tidak ada perangkat bermasalah pada periode ini.', 14, (y += 5)) }
+
+  section('Perawatan dalam periode')
+  table(['Jumlah pekerjaan', 'Biaya', 'Total downtime', 'Per jenis'], [[
+    r.maintenance.count, `Rp ${r.maintenance.cost.toLocaleString('id-ID')}`, formatDuration(r.maintenance.downtimeMinutes),
+    Object.entries(r.maintenance.byKind).map(([k, n]) => `${KIND_LABEL[k as keyof typeof KIND_LABEL] ?? k}: ${n}`).join(', ') || '-',
+  ]])
+
+  section(`Pengingat garansi, EoL & jadwal (${r.reminders.length})`)
+  if (r.reminders.length) table(['Perangkat', 'Jenis', 'Tanggal', 'Keterangan'], r.reminders.map((x) => [x.deviceName, x.kind === 'garansi' ? 'Garansi' : x.kind === 'eol' ? 'EoL' : 'Jadwal', fmtDate(x.date), x.text]))
+  else { doc.setFontSize(9); doc.text('Tidak ada pengingat.', 14, (y += 5)) }
+  if (r.dataIssues) { doc.setFontSize(8); doc.setTextColor(120); doc.text(`${r.dataIssues} perangkat datanya perlu dirapikan (lihat Dashboard).`, 14, (y += 6)); doc.setTextColor(0) }
+
+  doc.addPage()
+  y = 10
+  section(`Lampiran: daftar perangkat (${r.devices.length})`)
+  table(['Perangkat', 'Tipe', 'Lokasi', 'Model', 'Status', 'Uptime', 'Putus', 'Perawatan', 'Umur'],
+    r.devices.map((d) => [d.name, DEVICE_TYPE_LABEL[d.type as keyof typeof DEVICE_TYPE_LABEL] ?? d.type, d.location, d.model || '-', STATUS_LABEL[d.status as keyof typeof STATUS_LABEL] ?? d.status, pctText(d.pct), d.monitored ? d.drops : '-', d.maintCount || '-', d.ageYears == null ? '-' : `${d.ageYears} th`]),
+    { styles: { fontSize: 7, cellPadding: 1.2 } })
+
+  const pages = doc.getNumberOfPages()
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140)
+    doc.text(`NetPlant - Laporan Kondisi Perangkat - halaman ${i}/${pages}`, W - 14, 290, { align: 'right' })
+  }
+  doc.save(`laporan-kondisi-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
+export async function exportDeviceReportXlsx(r: import('./deviceReport').DeviceReport, meta: DeviceReportMeta) {
+  const bold = (v: string) => ({ value: v, fontWeight: 'bold' as const, backgroundColor: '#E2E8F0' })
+  const t = r.totals
+  const ringkasan: Row[] = [
+    [{ value: 'Laporan Kondisi Perangkat', fontWeight: 'bold', fontSize: 14 }],
+    [`${meta.orgName ?? ''} · ${meta.scope} · Periode ${meta.periodLabel} · Dibuat ${today()}`],
+    [],
+    ['Total perangkat', t.devices], ['Aktif', t.byStatus.active ?? 0], ['Maintenance', t.byStatus.maintenance ?? 0], ['Rusak', t.byStatus.broken ?? 0], ['Nonaktif', t.byStatus.inactive ?? 0],
+    ['Dipantau', t.monitored], ['Online saat ini', t.onlineNow], ['Offline saat ini', t.offlineNow],
+    ['Uptime rata-rata (%)', t.avgUptime ?? '-'], ['Total waktu mati (menit)', t.downMinutes], ['Jumlah putus', t.drops],
+    [], ['Pekerjaan perawatan', r.maintenance.count], ['Biaya perawatan (Rp)', { value: r.maintenance.cost, format: '#,##0' }], ['Downtime perawatan (menit)', r.maintenance.downtimeMinutes],
+  ]
+  const gedung: Row[] = [['Gedung', 'Total', 'Aktif', 'Rusak', 'Maintenance', 'Nonaktif', 'Dipantau', 'Offline kini', 'Uptime (%)'].map(bold),
+    ...r.buildings.map((b) => [b.building, b.total, b.active, b.broken, b.maintenance, b.inactive, b.monitored, b.offlineNow, b.avgUptime ?? '-'] as Row)]
+  const perangkat: Row[] = [['Perangkat', 'Tipe', 'Lokasi', 'Model', 'Status', 'Dipantau', 'Kondisi kini', 'Terakhir terlihat', 'Uptime (%)', 'Putus', 'Waktu mati (menit)', 'Perawatan', 'Biaya perawatan', 'Umur (th)', 'Catatan data'].map(bold),
+    ...r.devices.map((d) => [d.name, DEVICE_TYPE_LABEL[d.type as keyof typeof DEVICE_TYPE_LABEL] ?? d.type, d.location, d.model, STATUS_LABEL[d.status as keyof typeof STATUS_LABEL] ?? d.status,
+      d.monitored ? 'Ya' : 'Tidak', d.onlineNow == null ? '' : d.onlineNow ? 'Online' : 'Offline', fmtDate(d.lastSeen), d.pct ?? '', d.monitored ? d.drops : '', d.monitored ? d.downMinutes : '',
+      d.maintCount, { value: d.maintCost, format: '#,##0' }, d.ageYears ?? '', d.issues.join('; ')] as Row)]
+  const pengingat: Row[] = [['Perangkat', 'Jenis', 'Tanggal', 'Keterangan'].map(bold), ...r.reminders.map((x) => [x.deviceName, x.kind, x.date, x.text] as Row)]
+  const blob = await writeXlsxFile([
+    { sheet: 'Ringkasan', data: ringkasan, columns: [{ width: 30 }, { width: 18 }] },
+    { sheet: 'Per gedung', data: gedung, columns: [{ width: 28 }, ...Array(8).fill({ width: 11 })] },
+    { sheet: 'Perangkat', data: perangkat, columns: [{ width: 22 }, { width: 13 }, { width: 28 }, { width: 26 }, { width: 12 }, { width: 9 }, { width: 11 }, { width: 14 }, { width: 10 }, { width: 7 }, { width: 12 }, { width: 10 }, { width: 14 }, { width: 9 }, { width: 50 }] },
+    { sheet: 'Pengingat', data: pengingat, columns: [{ width: 22 }, { width: 10 }, { width: 12 }, { width: 50 }] },
+  ]).toBlob()
+  downloadBlob(blob, `laporan-kondisi-${slug(meta.scope)}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+}

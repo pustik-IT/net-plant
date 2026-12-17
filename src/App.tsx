@@ -21,6 +21,7 @@ const AnalyzerPage = lazy(() => import('@/pages/AnalyzerPage'))
 const IpamPage = lazy(() => import('@/pages/IpamPage'))
 const TopologyPage = lazy(() => import('@/pages/TopologyPage'))
 const CostPage = lazy(() => import('@/pages/CostPage'))
+const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
 
 function Protected() {
   const { session, loading, profile } = useAuth()
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="analyzer" element={<AnalyzerPage />} />
             <Route path="ipam" element={<IpamPage />} />
             <Route path="cost" element={<CostPage />} />
+            <Route path="reports" element={<ReportsPage />} />
             <Route path="topology" element={<TopologyPage />} />
             <Route path="models" element={<CatalogPage />} />
             <Route path="settings" element={<SettingsPage />} />

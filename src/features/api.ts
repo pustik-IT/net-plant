@@ -678,3 +678,22 @@ export function useDeletePriceItem() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['price_items'] }),
   })
 }
+
+// ---------------- Laporan kondisi perangkat ----------------
+/** Riwayat perubahan status online/offline sejak tanggal tertentu (dibatasi 20.000 baris). */
+export function useStatusEvents(sinceIso: string) {
+  return useQuery({
+    queryKey: ['status_events', sinceIso],
+    queryFn: async () =>
+      unwrap(await supabase.from('device_status_events').select('device_id, online, at').gte('at', sinceIso).order('at').limit(20000)),
+  })
+}
+
+/** Semua log perawatan (kolom ringkas) untuk laporan. */
+export function useMaintenanceForReport() {
+  return useQuery({
+    queryKey: ['maintenance_logs', 'report'],
+    queryFn: async () =>
+      unwrap(await supabase.from('maintenance_logs').select('device_id, performed_at, next_due, kind, cost, downtime_minutes').order('performed_at')),
+  })
+}
